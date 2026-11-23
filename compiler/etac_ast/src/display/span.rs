@@ -5,8 +5,7 @@ use std::ops::ControlFlow;
 use etac_source::{SourceMap, Span};
 
 use crate::ast::*;
-use crate::visit::Visitor;
-use crate::walk::Walkable;
+use crate::visit::*;
 
 pub struct SpanPrinter<'ast, 'sm, NodeT> {
     node: &'ast NodeT,
@@ -24,7 +23,7 @@ impl<'ast, 'sm, NodeT> SpanPrinter<'ast, 'sm, NodeT> {
 impl<'ast, 'sm> std::fmt::Display for SpanPrinter<'ast, 'sm, Program> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         SpanPrinterWriter { out: f, printer: self }
-            .visit_program_ast(self.node)
+            .visit_program(self.node)
             .continue_ok()
     }
 }
@@ -122,166 +121,166 @@ impl<'ast, 'sm, 'buf, 'prt, 'fmt, NodeT> SpanPrinterWriter<'ast, 'sm, 'buf, 'prt
 impl<'ast, 'sm, 'buf, 'prt, 'fmt, NodeT> Visitor<'ast> for SpanPrinterWriter<'ast, 'sm, 'buf, 'prt, 'fmt, NodeT> {
     type Result = ControlFlow<fmt::Error>;
 
-    fn visit_program_ast(&mut self, n: &'ast Program) -> Self::Result {
+    fn visit_program(&mut self, n: &'ast Program) -> Self::Result {
         let Program { span, .. } = n;
         self.write("program", span)?;
-        n.walk(self)
+        walk_program(self, n)
     }
 
     fn visit_interface(&mut self, n: &'ast Interface) -> Self::Result {
         let Interface { span, .. } = n;
         self.write("interface", span)?;
-        n.walk(self)
+        walk_interface(self, n)
     }
 
-    fn visit_use_ast(&mut self, n: &'ast Use) -> Self::Result {
+    fn visit_use(&mut self, n: &'ast Use) -> Self::Result {
         let Use { span, .. } = n;
         self.write("use", span)?;
-        n.walk(self)
+        walk_use(self, n)
     }
 
     fn visit_method_decl(&mut self, n: &'ast MethodDecl) -> Self::Result {
         let MethodDecl { span, .. } = n;
         self.write("mdecl", span)?;
-        n.walk(self)
+        walk_method_decl(self, n)
     }
 
     fn visit_method(&mut self, n: &'ast Method) -> Self::Result {
         let Method { span, .. } = n;
         self.write("method", span)?;
-        n.walk(self)
+        walk_method(self, n)
     }
 
     fn visit_glob_decl(&mut self, n: &'ast GlobDecl) -> Self::Result {
         let GlobDecl { span, .. } = n;
         self.write("gdecl", span)?;
-        n.walk(self)
+        walk_glob_decl(self, n)
     }
 
     fn visit_assign_stmt(&mut self, n: &'ast AssignStmt) -> Self::Result {
         let AssignStmt { span, .. } = n;
         self.write("assign", span)?;
-        n.walk(self)
+        walk_assign_stmt(self, n)
     }
 
     fn visit_multi_decl_stmt(&mut self, n: &'ast MultiDeclStmt) -> Self::Result {
         let MultiDeclStmt { span, .. } = n;
         self.write("decls", span)?;
-        n.walk(self)
+        walk_multi_decl_stmt(self, n)
     }
 
     fn visit_decl(&mut self, n: &'ast Decl) -> Self::Result {
         let Decl { span, .. } = n;
         self.write("decl", span)?;
-        n.walk(self)
+        walk_decl(self, n)
     }
 
     fn visit_if_stmt(&mut self, n: &'ast IfStmt) -> Self::Result {
         let IfStmt { span, .. } = n;
         self.write("if", span)?;
-        n.walk(self)
+        walk_if_stmt(self, n)
     }
 
     fn visit_while_stmt(&mut self, n: &'ast WhileStmt) -> Self::Result {
         let WhileStmt { span, .. } = n;
         self.write("while", span)?;
-        n.walk(self)
+        walk_while_stmt(self, n)
     }
 
     fn visit_return_stmt(&mut self, n: &'ast ReturnStmt) -> Self::Result {
         let ReturnStmt { span, .. } = n;
         self.write("return", span)?;
-        n.walk(self)
+        walk_return_stmt(self, n)
     }
 
     fn visit_proc_call(&mut self, n: &'ast ProcCall) -> Self::Result {
         let ProcCall { span, .. } = n;
         self.write("pcall", span)?;
-        n.walk(self)
+        walk_proc_call(self, n)
     }
 
     fn visit_block(&mut self, n: &'ast Block) -> Self::Result {
         let Block { span, .. } = n;
         self.write("block", span)?;
-        n.walk(self)
+        walk_block(self, n)
     }
 
     fn visit_arr_type(&mut self, n: &'ast ArrType) -> Self::Result {
         let ArrType { span, .. } = n;
         self.write("arr_t", span)?;
-        n.walk(self)
+        walk_arr_type(self, n)
     }
 
     fn visit_ident(&mut self, n: &'ast Ident) -> Self::Result {
         let Ident { span, .. } = n;
         self.write("id", span)?;
-        n.walk(self)
+        walk_ident(self, n)
     }
 
     fn visit_int_lit(&mut self, n: &'ast IntLit) -> Self::Result {
         let IntLit { span, .. } = n;
         self.write("int_lit", span)?;
-        n.walk(self)
+        walk_int_lit(self, n)
     }
 
     fn visit_bool_lit(&mut self, n: &'ast BoolLit) -> Self::Result {
         let BoolLit { span, .. } = n;
         self.write("bool_lit", span)?;
-        n.walk(self)
+        walk_bool_lit(self, n)
     }
 
     fn visit_char_lit(&mut self, n: &'ast CharLit) -> Self::Result {
         let CharLit { span, .. } = n;
         self.write("char_lit", span)?;
-        n.walk(self)
+        walk_char_lit(self, n)
     }
 
     fn visit_string_lit(&mut self, n: &'ast StringLit) -> Self::Result {
         let StringLit { span, .. } = n;
         self.write("string_lit", span)?;
-        n.walk(self)
+        walk_string_lit(self, n)
     }
 
     fn visit_array_lit(&mut self, n: &'ast ArrayLit) -> Self::Result {
         let ArrayLit { span, .. } = n;
         self.write("arr_lit", span)?;
-        n.walk(self)
+        walk_array_lit(self, n)
     }
 
     fn visit_expr_index(&mut self, n: &'ast ExprIndex) -> Self::Result {
         let ExprIndex { span, .. } = n;
         self.write("expr_idx", span)?;
-        n.walk(self)
+        walk_expr_index(self, n)
     }
 
     fn visit_length_call(&mut self, n: &'ast LengthCall) -> Self::Result {
         let LengthCall { span, .. } = n;
         self.write("length", span)?;
-        n.walk(self)
+        walk_length_call(self, n)
     }
 
     fn visit_unary_expr(&mut self, n: &'ast UnaryExpr) -> Self::Result {
         let UnaryExpr { span, .. } = n;
         self.write("uexpr", span)?;
-        n.walk(self)
+        walk_unary_expr(self, n)
     }
 
     fn visit_uop(&mut self, n: &'ast UOp) -> Self::Result {
         let UOp { span, .. } = n;
         self.write("uop", span)?;
-        n.walk(self)
+        walk_uop(self, n)
     }
 
     fn visit_binary_expr(&mut self, n: &'ast BinaryExpr) -> Self::Result {
         let BinaryExpr { span, .. } = n;
         self.write("bexpr", span)?;
-        n.walk(self)
+        walk_binary_expr(self, n)
     }
 
     fn visit_bin_op(&mut self, n: &'ast BinOp) -> Self::Result {
         let BinOp { span, .. } = n;
         self.write("binop", span)?;
-        n.walk(self)
+        walk_bin_op(self, n)
     }
 
     fn visit_type_kind(&mut self, n: &'ast TypeKind) -> Self::Result {
@@ -290,7 +289,7 @@ impl<'ast, 'sm, 'buf, 'prt, 'fmt, NodeT> Visitor<'ast> for SpanPrinterWriter<'as
             TypeKind::Bool(span) => self.write("bool_t", span),
             _ => ControlFlow::Continue(()),
         }?;
-        n.walk(self)
+        walk_type_kind(self, n)
     }
 
     fn visit_target_kind(&mut self, n: &'ast TargetKind) -> Self::Result {
@@ -298,11 +297,11 @@ impl<'ast, 'sm, 'buf, 'prt, 'fmt, NodeT> Visitor<'ast> for SpanPrinterWriter<'as
             TargetKind::Discard(span) => self.write("discard", span),
             _ => ControlFlow::Continue(()),
         }?;
-        n.walk(self)
+        walk_target_kind(self, n)
     }
 
     fn visit_error(&mut self, n: &'ast Error) -> Self::Result {
         self.write("error", &n.span)?;
-        n.walk(self)
+        walk_error(self, n)
     }
 }

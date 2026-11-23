@@ -8,7 +8,7 @@
 //! through [`ensure_sufficient_stack`], and every cycle of node types goes through one or the other, so a tree of
 //! any depth can be dropped.
 //!
-//! Traversals get the same protection from the [visitor dispatch](crate::visit::Visitable).
+//! Traversals get the same protection from the [visitors](crate::visit).
 
 use std::ops::{Deref, DerefMut};
 

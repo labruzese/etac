@@ -9,7 +9,6 @@ etac_source.workspace		= true
 etac_errors.workspace		= true
 etac_stack.workspace		= true
 etac_intern.workspace 		= true
-paste.workspace			= true
 
 [lints]
 workspace = true

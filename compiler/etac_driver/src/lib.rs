@@ -47,8 +47,10 @@ pub fn run(flags: &Flags) -> CompilationResult {
             }
         }
 
-        // TODO: lower `programs` to the HIR here. Lowering takes `&frontend` and `&mut resolver`, so an
-        // interface it finds through a `use` is lexed and parsed by the same frontend, hooks included.
+        // TODO: resolve each program's `use`s here, with `&mut resolver` and `&frontend`, into a table of the
+        // interfaces they name (reporting the ones that can't be found). The passes after this then follow a `use`
+        // by looking it up there, from `Visitor::visit_nested_interface`, without doing any I/O or reporting
+        // themselves.
     }
 
     let result = match dcx.has_errors() {
