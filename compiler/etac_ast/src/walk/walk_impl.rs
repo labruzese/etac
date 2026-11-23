@@ -1,51 +1,51 @@
+use crate::visit::VisitorResult;
 use super::{Walkable, WalkableMut, WalkableOwned};
-use crate::visit::{Visitor, VisitorMut, VisitorOwned, VisitorResult};
+
+macro_rules! visit_bor {
+    ($v:ident, $child:ident) => {
+        $child.visit($v)
+    }
+}
+macro_rules! visit_mut {
+    ($v:ident, $child:ident) => {
+        $child.visit_mut($v)
+    }
+}
+macro_rules! visit_owned {
+    ($v:ident, $child:ident) => {
+        $child.visit_owned($v)
+    }
+}
 
 // `impl_walk! {Ty, |self, v| { ... }}` implements `Walkable`, `WalkableMut` and `WalkableOwned` for `Ty`, all from
 // one body. The body is pasted into each impl unchanged, but:
-//
-// - `self` is `&Ty`, `&mut Ty` or `Ty`, so the same destructuring pattern binds the fields as `&`, `&mut` or owned
-//   values.
-// - `visit!` is rebound to `visit!`, `visit_mut!` or `visit_owned!`, so the same `visit!(v, a, b)` call visits the
-//   fields with the matching flavor of visitor.
-//
-// When writing a body:
-//
-// - Destructure the node exhaustively (`let Ty { span: _, a, b } = self;`, without `..`), so that adding a field to the
-//   node is a compile error here until someone decides whether the field should be visited.
-// - Visit the children in the order a pass should see them. This is the traversal order documented on the `walk`
-//   module, so update those docs and leave an `NB:` comment when it differs from the order of the fields.
-// - Don't produce a value: `V::Result::output()` is appended after the body.
 macro_rules! impl_walk {
     ($ty:ty, |$s:ident, $v:ident| $body:block) => {
-        impl<'ast, V: Visitor<'ast>> Walkable<'ast, V> for $ty {
+        impl<'ast, V: $crate::visit::Visitor<'ast>> Walkable<'ast, V> for $ty {
             fn walk(&'ast $s, $v: &mut V) -> V::Result {
                 #[allow(unused_imports)]
-                use $crate::visit as visit;
+                use visit_bor as visit;
                 #[allow(unused_variables)]
-                $body
-                #[allow(unreachable_code)]
-                V::Result::output()
+                { $body }
+                V::Result::from_output(Default::default())
             }
         }
-        impl<V: VisitorMut> WalkableMut<V> for $ty {
+        impl<V: $crate::visit::VisitorMut> WalkableMut<V> for $ty {
             fn walk_mut(&mut $s, $v: &mut V) -> V::Result {
                 #[allow(unused_imports)]
-                use $crate::visit_mut as visit;
+                use visit_mut as visit;
                 #[allow(unused_variables)]
-                $body
-                #[allow(unreachable_code)]
-                V::Result::output()
+                { $body }
+                V::Result::from_output(Default::default())
             }
         }
-        impl<V: VisitorOwned> WalkableOwned<V> for $ty {
+        impl<V: $crate::visit::VisitorOwned> WalkableOwned<V> for $ty {
             fn walk_owned($s, $v: &mut V) -> V::Result {
                 #[allow(unused_imports)]
-                use $crate::visit_owned as visit;
-                #[allow(unused_variables)]
-                $body
+                use visit_owned as visit;
                 #[allow(unreachable_code)]
-                V::Result::output()
+                { $body }
+                V::Result::from_output(Default::default())
             }
         }
     };
@@ -54,34 +54,34 @@ macro_rules! impl_walk {
 // `atom! {Ty}` implements the three walk traits for a leaf node, one with no children to visit.
 macro_rules! atom {
     ($ty:ty) => {
-        impl<'ast, V: Visitor<'ast>> Walkable<'ast, V> for $ty {
+        impl<'ast, V: $crate::visit::Visitor<'ast>> Walkable<'ast, V> for $ty {
             fn walk(&'ast self, _v: &mut V) -> V::Result {
-                V::Result::output()
+                V::Result::from_output(Default::default())
             }
         }
-        impl<V: VisitorMut> WalkableMut<V> for $ty {
+        impl<V: $crate::visit::VisitorMut> WalkableMut<V> for $ty {
             fn walk_mut(&mut self, _v: &mut V) -> V::Result {
-                V::Result::output()
+                V::Result::from_output(Default::default())
             }
         }
-        impl<V: VisitorOwned> WalkableOwned<V> for $ty {
+        impl<V: $crate::visit::VisitorOwned> WalkableOwned<V> for $ty {
             fn walk_owned(self, _v: &mut V) -> V::Result {
-                V::Result::output()
+                V::Result::from_output(Default::default())
             }
         }
     };
 }
 
 // ast specific impls
-
 impl_walk! {crate::ast::Program, |self, v| {
     let crate::ast::Program { span: _, uses, definitions } = self;
-    visit!(v, uses, definitions)
+    visit!(v, uses);
+    visit!(v, definitions);
 }}
 
 impl_walk! {crate::ast::Use, |self, v| {
     let crate::ast::Use { span: _, interface } = self;
-    visit!(v, interface)
+    interface.visit()?;
 }}
 
 // hir impls
@@ -99,48 +99,26 @@ atom! {Error}
 
 impl_walk! {crate::hir::Program, |self, v| {
     let Program { span: _, uses, definitions } = self;
-    visit!(v, uses, definitions)
+    uses.visit(v);
 }}
 
 impl_walk! {Interface, |self, v| {
     let Interface { span: _, items } = self;
-    visit!(v, items)
+    visit!(v, items);
 }}
-
-// NB: written out by hand instead of with `impl_walk!`, because the interface is behind an `Arc` shared by every `use`
-// of the same file. A borrowed visitor walks into it; a mutable or owned visitor can't, so for those it is a leaf.
-impl<'ast, V: Visitor<'ast>> Walkable<'ast, V> for crate::hir::Use {
-    fn walk(&'ast self, v: &mut V) -> V::Result {
-        let Use { span: _, interface } = self;
-        crate::visit!(v, &**interface);
-        V::Result::output()
-    }
-}
-impl<V: VisitorMut> WalkableMut<V> for crate::hir::Use {
-    fn walk_mut(&mut self, _v: &mut V) -> V::Result {
-        let Use { span: _, interface: _ } = self;
-        V::Result::output()
-    }
-}
-impl<V: VisitorOwned> WalkableOwned<V> for crate::hir::Use {
-    fn walk_owned(self, _v: &mut V) -> V::Result {
-        let Use { span: _, interface: _ } = self;
-        V::Result::output()
-    }
-}
 
 impl_walk! {DefinitionKind, |self, v| {
     match self {
-        DefinitionKind::Method(method) => visit!(v, method),
-        DefinitionKind::GlobDecl(glob_decl) => visit!(v, glob_decl),
-        DefinitionKind::Error(error) => visit!(v, error),
+        visit!(v, DefinitionKind::Method(method) => method),
+        visit!(v, DefinitionKind::GlobDecl(glob_decl) => glob_decl),
+        visit!(v, DefinitionKind::Error(error) => error),
     }
 }}
 
 impl_walk! {InterfaceItemKind, |self, v| {
     match self {
-        InterfaceItemKind::MethodDecl(method_decl) => visit!(v, method_decl),
-        InterfaceItemKind::Error(error) => visit!(v, error),
+        visit!(v, InterfaceItemKind::MethodDecl(method_decl) => method_decl),
+        visit!(v, InterfaceItemKind::Error(error) => error),
     }
 }}
 
@@ -156,8 +134,8 @@ impl_walk! {Method, |self, v| {
 
 impl_walk! {MethodBodyKind, |self, v| {
     match self {
-        MethodBodyKind::Block(block) => visit!(v, block),
-        MethodBodyKind::Error(error) => visit!(v, error),
+        visit!(v, MethodBodyKind::Block(block) => block),
+        visit!(v, MethodBodyKind::Error(error) => error),
     }
 }}
 
@@ -168,14 +146,14 @@ impl_walk! {GlobDecl, |self, v| {
 
 impl_walk! {StmtKind, |self, v| {
     match self {
-        StmtKind::Assign(assign_stmt)   => visit!(v, assign_stmt),
-        StmtKind::Decls(multi_decl_stmt) => visit!(v, multi_decl_stmt),
-        StmtKind::If(if_stmt)           => visit!(v, if_stmt),
-        StmtKind::While(while_stmt)     => visit!(v, while_stmt),
-        StmtKind::Return(return_stmt)   => visit!(v, return_stmt),
-        StmtKind::Call(proc_call)       => visit!(v, proc_call),
-        StmtKind::Block(block)          => visit!(v, block),
-        StmtKind::Error(error)          => visit!(v, error),
+        visit!(v, StmtKind::Assign(assign_stmt)   => assign_stmt),
+        visit!(v, StmtKind::Decls(multi_decl_stmt) => multi_decl_stmt),
+        visit!(v, StmtKind::If(if_stmt)           => if_stmt),
+        visit!(v, StmtKind::While(while_stmt)     => while_stmt),
+        visit!(v, StmtKind::Return(return_stmt)   => return_stmt),
+        visit!(v, StmtKind::Call(proc_call)       => proc_call),
+        visit!(v, StmtKind::Block(block)          => block),
+        visit!(v, StmtKind::Error(error)          => error),
     }
 }}
 
@@ -221,9 +199,9 @@ impl_walk! {Block, |self, v| {
 
 impl_walk! {TypeKind, |self, v| {
     match self {
-        TypeKind::Array(arr_type) => visit!(v, arr_type),
+        visit!(v, TypeKind::Array(arr_type) => arr_type),
         TypeKind::Int(_span) | TypeKind::Bool(_span) => {}
-        TypeKind::Error(error) => visit!(v, error),
+        visit!(v, TypeKind::Error(error) => error),
     }
 }}
 
@@ -234,53 +212,53 @@ impl_walk! {ArrType, |self, v| {
 
 impl_walk! {TargetKind, |self, v| {
     match self {
-        TargetKind::LValue(lvalue_kind) => visit!(v, lvalue_kind),
-        TargetKind::Decl(decl)          => visit!(v, decl),
+        visit!(v, TargetKind::LValue(lvalue_kind) => lvalue_kind),
+        visit!(v, TargetKind::Decl(decl)          => decl),
         TargetKind::Discard(_span)      => {}
-        TargetKind::Error(error)        => visit!(v, error),
+        visit!(v, TargetKind::Error(error)        => error),
     }
 }}
 
 impl_walk! {LValueKind, |self, v| {
     match self {
-        LValueKind::Id(ident)           => visit!(v, ident),
-        LValueKind::Index(expr_index)   => visit!(v, expr_index),
+        visit!(v, LValueKind::Id(ident)           => ident),
+        visit!(v, LValueKind::Index(expr_index)   => expr_index),
     }
 }}
 
 impl_walk! {ExprKind, |self, v| {
     match self {
-        ExprKind::Id(ident)             => visit!(v, ident),
-        ExprKind::Lit(lit_kind)         => visit!(v, lit_kind),
-        ExprKind::Index(expr_index)     => visit!(v, expr_index),
-        ExprKind::Call(proc_call)       => visit!(v, proc_call),
-        ExprKind::Length(length_call)   => visit!(v, length_call),
-        ExprKind::Unary(unary_expr)     => visit!(v, unary_expr),
-        ExprKind::Binary(binary_expr)   => visit!(v, binary_expr),
-        ExprKind::Error(error)          => visit!(v, error),
+        visit!(v, ExprKind::Id(ident)             => ident),
+        visit!(v, ExprKind::Lit(lit_kind)         => lit_kind),
+        visit!(v, ExprKind::Index(expr_index)     => expr_index),
+        visit!(v, ExprKind::Call(proc_call)       => proc_call),
+        visit!(v, ExprKind::Length(length_call)   => length_call),
+        visit!(v, ExprKind::Unary(unary_expr)     => unary_expr),
+        visit!(v, ExprKind::Binary(binary_expr)   => binary_expr),
+        visit!(v, ExprKind::Error(error)          => error),
     }
 }}
 
 impl_walk! {GlobDeclValue, |self, v| {
     match self {
-        GlobDeclValue::Literal(lit_kind) => visit!(v, lit_kind),
-        GlobDeclValue::Neg{ span: _, value } => visit!(v, value),
+        visit!(v, GlobDeclValue::Literal(lit_kind) => lit_kind),
+        visit!(v, GlobDeclValue::Neg{ span: _, value } => value),
     }
 }}
 
 impl_walk! {LitKind, |self, v| {
     match self {
-        LitKind::Int(int_lit) => visit!(v, int_lit),
-        LitKind::Bool(bool_lit) => visit!(v, bool_lit),
-        LitKind::Char(char_lit) => visit!(v, char_lit),
-        LitKind::Array(array_lit_kind) => visit!(v, array_lit_kind),
+        visit!(v, LitKind::Int(int_lit) => int_lit),
+        visit!(v, LitKind::Bool(bool_lit) => bool_lit),
+        visit!(v, LitKind::Char(char_lit) => char_lit),
+        visit!(v, LitKind::Array(array_lit_kind) => array_lit_kind),
     }
 }}
 
 impl_walk! {ArrayLitKind, |self, v| {
     match self {
-        ArrayLitKind::String(string_lit) => visit!(v, string_lit),
-        ArrayLitKind::Array(array_lit)   => visit!(v, array_lit),
+        visit!(v, ArrayLitKind::String(string_lit) => string_lit),
+        visit!(v, ArrayLitKind::Array(array_lit)   => array_lit),
     }
 }}
 

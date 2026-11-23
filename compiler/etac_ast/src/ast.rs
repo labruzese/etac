@@ -4,6 +4,12 @@ use etac_source::Span;
 
 use crate::ptr::{P, PVec};
 
+pub type NodeId = usize;
+
+pub trait Node {
+    fn id(&self) -> NodeId;
+}
+
 /// Stands in for a piece of the tree that could not be built.
 ///
 /// An error node is proof that the problem was reported: it cannot be made without the [`ErrorGuaranteed`] that only
