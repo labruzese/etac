@@ -1,6 +1,4 @@
 /// Panics when dropped, unless it was [defused](DropBomb::defuse) first.
-///
-/// Put one in a value that must not be forgotten, such as a diagnostic that has to be reported or cancelled.
 #[derive(Debug)]
 pub struct DropBomb(bool, &'static str);
 impl DropBomb {

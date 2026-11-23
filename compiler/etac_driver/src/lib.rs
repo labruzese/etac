@@ -20,7 +20,7 @@ pub fn run(flags: &Flags) -> CompilationResult {
     let files: Vec<File> = flags
         .source_files
         .iter()
-        .filter_map(|path| match resolver.classify_cli(&session.sources, &dcx, path) {
+        .filter_map(|path| match resolver.classify_cli(&session.sources(), &dcx, path) {
             Ok(file) => file,
             Err(diag) => {
                 let _ = diag.finish();
@@ -31,10 +31,10 @@ pub fn run(flags: &Flags) -> CompilationResult {
 
     {
         // debug info goes to stdout, diagnostics to the dcx's emitter (stderr)
-        let debugger = Debugger::new(std::io::stdout(), &session.sources)
+        let debugger = Debugger::new(std::io::stdout(), &session.sources())
             .tokens(flags.dlex)
             .trees(flags.dparse);
-        let frontend = Frontend::new(&session.sources, &session.state.interner, &dcx, debugger);
+        let frontend = Frontend::new(&session.sources(), &session.interner(), &dcx, debugger);
 
         let mut programs = Vec::new();
         for file in files {
@@ -56,6 +56,6 @@ pub fn run(flags: &Flags) -> CompilationResult {
         false => Ok((&dcx).into()),
     };
 
-    dcx.emit_diagnostics(&session.sources);
+    dcx.emit_diagnostics(&session.sources());
     result
 }
