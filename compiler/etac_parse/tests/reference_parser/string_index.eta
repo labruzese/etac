@@ -1,4 +1,0 @@
-f(): int {
-    x: int = "Hello"[0]
-    return x
-}
