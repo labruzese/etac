@@ -122,10 +122,6 @@ impl<'dcx> DiagBuilder<'dcx> {
         assert!(self.diagnostic.span.is_some() || matches!(kind, LabelKind::Secondary(_)));
 
         let label = Label {
-            span: match kind {
-                LabelKind::Primary => self.diagnostic.span.unwrap(),
-                LabelKind::Secondary(span) => span,
-            },
             message,
             kind,
         };
