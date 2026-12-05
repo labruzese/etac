@@ -1,0 +1,11 @@
+[package]
+name = "etac_intern"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+lasso.workspace = true
+
+[lints]
+workspace = true

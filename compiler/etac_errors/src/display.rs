@@ -73,7 +73,8 @@ impl<'sm> ariadne::Cache<FileId> for DiagCache<'sm> {
     }
 
     fn display<'a>(&self, id: &'a FileId) -> Option<impl std::fmt::Display + 'a> {
-        self.map.get_file(*id).map(|f| f.name.to_string())
+        // ariadne is dumb and ties the lifetime to FileId and ours is tied to 'self so we're just cloning for now
+        self.map.get_file(*id).map(|f| f.path.display().to_string())
     }
 }
 

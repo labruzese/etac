@@ -28,6 +28,8 @@ stacker			= "0.1"
 # internal
 etac_errors   		= { path = "compiler/etac_errors" }
 etac_source   		= { path = "compiler/etac_source" }
+etac_intern   		= { path = "compiler/etac_source" }
+etac_resolve		= { path = "compiler/etac_resolve" }
 
 # debug / testing
 expect-test 	= "1.5.1"
