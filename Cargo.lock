@@ -121,6 +121,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "etac_session"
+version = "0.1.0"
+dependencies = [
+ "etac_intern",
+ "etac_source",
+]
+
+[[package]]
 name = "etac_source"
 version = "0.1.0"
 dependencies = [
