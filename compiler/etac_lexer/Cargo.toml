@@ -1,0 +1,14 @@
+[package]
+name = "etac_lexer"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+etac_intern.workspace = true
+etac_source.workspace = true
+etac_errors.workspace = true
+logos.workspace = true
+
+[lints]
+workspace = true
