@@ -9,20 +9,80 @@ macro_rules! intern {
     };
 }
 
-pub struct Lexer<'dcx> {
+pub struct Lexed {
+    pub kinds: Box<[TokenKind]>,
+    pub data: Box<[(Token, Span)]>,
+}
+
+pub struct Lexer<'dcx, 'interner> {
     offset: u32,
-    interner: Interner,
+    interner: &'interner Interner,
     dcx: &'dcx DiagCtx,
 }
 
-pub struct Tokens {}
+impl<'dcx, 'interner> Lexer<'dcx, 'interner> {
+    pub fn new(offset: u32, interner: &'interner Interner, dcx: &'dcx DiagCtx) -> Self {
+        Self { offset, interner, dcx }
+    }
+
+    // pub fn lex(self, source: &str) -> Tokens
+}
 
 mod strings;
+pub mod token_extras;
+
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TokenKind {
+    EOF,
+    Error,
+    KwUse,
+    KwLength,
+    KwWhile,
+    KwIf,
+    KwElse,
+    KwReturn,
+    KwInt,
+    KwBool,
+    SemiColon,
+    Discard,
+    Colon,
+    Assign,
+    Comma,
+    LParen,
+    RParen,
+    LBracket,
+    RBracket,
+    BlockOpen,
+    BlockClose,
+    Star,
+    HMul,
+    FSlash,
+    Percent,
+    Bang,
+    Minus,
+    Plus,
+    EqEq,
+    Neq,
+    Gt,
+    Ge,
+    Lt,
+    Le,
+    Land,
+    Lor,
+    BoolLiteral,
+    CharLiteral,
+    StrLiteral,
+    IntLiteral,
+    Identifier,
+}
+
+type _Lexer<'s> = Lexer<'s, 's>;
 
 #[derive(Logos)]
 #[logos(skip(r"[ \t\n\f\r]+"))]
 #[logos(skip(r"//[^\n]*", allow_greedy = true))]
-#[logos(extras = Lexer<'s>)]
+#[logos(extras = _Lexer<'s>)]
 #[logos(error(Option<DiagBuilder<'s>>, ukn_tok_cb))]
 pub enum Token {
     EOF,
