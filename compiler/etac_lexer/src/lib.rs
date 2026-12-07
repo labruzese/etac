@@ -11,7 +11,7 @@ macro_rules! intern {
 
 pub struct Lexed {
     pub kinds: Box<[TokenKind]>,
-    pub data: Box<[(Token, Span)]>,
+    pub data: Box<[SpannedToken]>,
 }
 
 pub struct Lexer<'dcx, 'interner> {
@@ -25,7 +25,28 @@ impl<'dcx, 'interner> Lexer<'dcx, 'interner> {
         Self { offset, interner, dcx }
     }
 
-    // pub fn lex(self, source: &str) -> Tokens
+    pub fn lex(self, source: &str) -> Lexed {
+        let eof_loc = self.base + u32::try_from(source.len()).unwrap();
+        let eof_span = Span { start: eof_loc, end: eof_loc };
+        let mut llexer = logos::Lexer::<Token>::with_extras(source, self);
+        let mut tbuf = Vec::with_capacity(source.len() / 8);
+        let mut kbuf = Vec::with_capacity(source.len() / 8);
+        while let Some(ltok) = llexer.next() {
+            let span = normalize_span(llexer.extras.offset, llexer.span());
+            let tok = match ltok {
+                Ok(tok) => tok,
+                Err(d) => Token::Error(d),
+            };
+            kbuf.push(tok.kind());
+            tbuf.push(SpannedToken { tok, span });
+        }
+        kbuf.push(TokenKind::EOF);
+        tbuf.push(SpannedToken { tok: Token::EOF, span: eof_span });
+        Tokens {
+            kinds: kbuf.into_boxed_slice(),
+            data: tbuf.into_boxed_slice(),
+        }
+    }
 }
 
 mod strings;
@@ -79,14 +100,19 @@ pub enum TokenKind {
 
 type _Lexer<'s> = Lexer<'s, 's>;
 
+pub struct SpannedToken {
+    tok: Token,
+    span: Span,
+}
+
 #[derive(Logos)]
 #[logos(skip(r"[ \t\n\f\r]+"))]
 #[logos(skip(r"//[^\n]*", allow_greedy = true))]
 #[logos(extras = _Lexer<'s>)]
-#[logos(error(Option<DiagBuilder<'s>>, ukn_tok_cb))]
+#[logos(error(Box<DiagBuilder<'s>>, ukn_tok_cb))]
 pub enum Token {
     EOF,
-    Error,
+    Error(Box<Diag>),
     #[token("use")]
     KwUse,
     #[token("length")]
@@ -212,9 +238,11 @@ fn normalize_span(base: u32, span: std::ops::Range<usize>) -> Span {
     }
 }
 
-fn ukn_tok_cb<'s>(lex: &mut logos::Lexer<'s, Token>) -> DiagBuilder<'s> {
-    lex.extras
+fn ukn_tok_cb<'s>(lex: &mut logos::Lexer<'s, Token>) -> Box<DiagBuilder<'s>> {
+    Box::new(
+        lex.extras
         .dcx
         .build_err(current_span(lex), "unknown token".into())
         .add_label(LabelKind::Primary, "this token".into())
+    )
 }
