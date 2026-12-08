@@ -145,3 +145,10 @@ impl<'dcx> PartialEq for DiagBuilder<'dcx> {
         self.diagnostic == other.diagnostic
     }
 }
+
+#[doc(hidden)]
+impl<'dcx> Default for DiagBuilder<'dcx> {
+    fn default() -> Self {
+        unimplemented!("this should never be called")
+    }
+}
