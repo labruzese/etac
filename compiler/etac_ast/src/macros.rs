@@ -1,0 +1,46 @@
+#[macro_export]
+macro_rules! for_each_ast_node {
+    ($cb:ident) => {
+        $cb!(Program);
+        $cb!(Interface);
+        $cb!(Use);
+        $cb!(DefinitionKind);
+        $cb!(InterfaceItemKind);
+        $cb!(MethodDecl);
+        $cb!(Method);
+        $cb!(MethodBodyKind);
+        $cb!(GlobDecl);
+        $cb!(StmtKind);
+        $cb!(AssignStmt);
+        $cb!(MultiDeclStmt);
+        $cb!(Decl);
+        $cb!(IfStmt);
+        $cb!(WhileStmt);
+        $cb!(ReturnStmt);
+        $cb!(ProcCall);
+        $cb!(Block);
+        $cb!(TypeKind);
+        $cb!(ArrType);
+        $cb!(TargetKind);
+        $cb!(LValueKind);
+        $cb!(ExprKind);
+        $cb!(Ident);
+        $cb!(GlobDeclValue);
+        $cb!(LitKind);
+        $cb!(IntLit);
+        $cb!(BoolLit);
+        $cb!(CharLit);
+        $cb!(ArrayLitKind);
+        $cb!(StringLit);
+        $cb!(ArrayLit);
+        $cb!(ExprIndex);
+        $cb!(LengthCall);
+        $cb!(UnaryExpr);
+        $cb!(UOp);
+        $cb!(UOpKind);
+        $cb!(BinaryExpr);
+        $cb!(BinOp);
+        $cb!(BinOpKind);
+        $cb!(Error);
+    };
+}

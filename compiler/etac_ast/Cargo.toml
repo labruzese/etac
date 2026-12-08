@@ -1,0 +1,14 @@
+[package]
+name = "etac_ast"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+etac_source.workspace		= true
+etac_errors.workspace		= true
+etac_intern.workspace 		= true
+paste.workspace			= true
+
+[lints]
+workspace = true
