@@ -2,3 +2,4 @@ unstable-features = true
 max_width = 120
 comment_width = 120
 wrap_comments = true
+struct_lit_width = 60
