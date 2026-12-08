@@ -1,5 +1,5 @@
 use super::{Span, Token, current_span};
-use etac_errors::{DiagBuilder, DiagCtx, LabelKind};
+use etac_errors::{DiagBuilder, LabelKind, build_err};
 
 const VALID_ESCAPES: &str = "valid escapes: '\\n', '\\t', '\\r', '\\\\', '\\'', '\\\"', '\\0', '\\x{..}'";
 
@@ -11,11 +11,7 @@ struct Cursor<'a> {
 
 impl<'a> Cursor<'a> {
     fn new(s: &'a str, base: u32) -> Self {
-        Self {
-            input: s.as_bytes(),
-            base,
-            pos: base,
-        }
+        Self { input: s.as_bytes(), base, pos: base }
     }
     fn peek(&self) -> Option<u8> {
         self.input.get((self.pos - self.base) as usize).copied()
@@ -53,17 +49,12 @@ fn finish_char(cursor: &mut Cursor, start: u32) -> (char, u32) {
     (c, cursor.loc())
 }
 
-fn parse_hex<'dcx>(cursor: &mut Cursor, dcx: &'dcx DiagCtx, open: u32) -> Result<u32, DiagBuilder<'dcx>> {
+fn parse_hex<'dcx>(cursor: &mut Cursor, open: u32) -> Result<u32, DiagBuilder> {
     if cursor.next() != Some(b'{') {
-        return Err(dcx
-            .build_err(
-                Span {
-                    start: open,
-                    end: open + 2,
-                },
-                "expected '{' after '\\x'".into(),
-            )
-            .add_label(LabelKind::Primary, "at this escape sequence".into()));
+        return Err(
+            build_err(Span { start: open, end: open + 2 }, "expected '{' after '\\x'".into())
+                .add_label(LabelKind::Primary, "at this escape sequence".into()),
+        );
     }
 
     let mut value: u32 = 0;
@@ -73,7 +64,7 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, dcx: &'dcx DiagCtx, open: u32) -> Result
     // range) but want to keep consuming hex digits so the eventual error
     // span covers the *entire* run of digits the user typed, not just the
     // prefix up to the first offending digit.
-    let mut pending_error: Option<DiagBuilder<'dcx>> = None;
+    let mut pending_error: Option<DiagBuilder> = None;
 
     loop {
         match cursor.peek() {
@@ -83,15 +74,11 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, dcx: &'dcx DiagCtx, open: u32) -> Result
 
                 if digit_count == 0 {
                     // No digits between `{` and `}`.
-                    return Err(dcx
-                        .build_err(
-                            Span {
-                                start: open,
-                                end: close,
-                            },
-                            "empty unicode escape expected non-empty hex between '{' and '}'".into(),
-                        )
-                        .add_label(LabelKind::Primary, "expected non-empty hex here".into()));
+                    return Err(build_err(
+                        Span { start: open, end: close },
+                        "empty unicode escape expected non-empty hex between '{' and '}'".into(),
+                    )
+                    .add_label(LabelKind::Primary, "expected non-empty hex here".into()));
                 }
 
                 if let Some(mut pending_error) = pending_error {
@@ -107,7 +94,7 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, dcx: &'dcx DiagCtx, open: u32) -> Result
 
                 if digit_count > 6 {
                     // keep scanning (without overflowing `value`, until `}` for better span.
-                    pending_error.get_or_insert(dcx.build_err(Span { start: digits_start, end: cursor.pos }, "too many hex digits in unicode escape".into()).add_label(LabelKind::Primary, "too many hex digits here".into()).add_note("at most 6 hex digits are allowed between '{' and '}' (codepoints only go up to 10FFFF), e.g. '\\x{10FFFF}'".into()));
+                    pending_error.get_or_insert(build_err(Span { start: digits_start, end: cursor.pos }, "too many hex digits in unicode escape".into()).add_label(LabelKind::Primary, "too many hex digits here".into()).add_note("at most 6 hex digits are allowed between '{' and '}' (codepoints only go up to 10FFFF), e.g. '\\x{10FFFF}'".into()));
                     continue;
                 }
 
@@ -122,11 +109,8 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, dcx: &'dcx DiagCtx, open: u32) -> Result
                 if value > 0x0010_FFFF {
                     // keep scanning (without overflowing `value`, until `}` for better span.
                     pending_error.get_or_insert(
-                        dcx.build_err(
-                            Span {
-                                start: digits_start,
-                                end: cursor.pos,
-                            },
+                        build_err(
+                            Span { start: digits_start, end: cursor.pos },
                             "unicode escape out of range".into(),
                         )
                         .add_label(LabelKind::Primary, "this isn't a valid codepoint".into())
@@ -139,27 +123,27 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, dcx: &'dcx DiagCtx, open: u32) -> Result
                 let start = cursor.loc();
                 cursor.next();
                 let (ch, end) = finish_char(cursor, start);
-                return Err(dcx
-                    .build_err(
-                        Span { start, end },
-                        format!("invalid hex digit '{ch}' in unicode escape").into(),
-                    )
-                    .add_label(LabelKind::Primary, "inside this unicode escape".into())
-                    .add_note("only the digits 0-9 and letters a-f/A-F are allowed inside '\\x{...}'".into()));
+                return Err(build_err(
+                    Span { start, end },
+                    format!("invalid hex digit '{ch}' in unicode escape").into(),
+                )
+                .add_label(LabelKind::Primary, "inside this unicode escape".into())
+                .add_note("only the digits 0-9 and letters a-f/A-F are allowed inside '\\x{...}'".into()));
             }
             None => {
                 // Ran off the end of the literal before finding a closing '}'.
                 let end = cursor.loc();
-                return Err(dcx
-                    .build_err(Span { start: open, end }, "unterminated unicode escape".into())
-                    .add_label(LabelKind::Primary, "unicode escape unclosed here".into())
-                    .add_note("expected a closing '}' before the end of the literal".into()));
+                return Err(
+                    build_err(Span { start: open, end }, "unterminated unicode escape".into())
+                        .add_label(LabelKind::Primary, "unicode escape unclosed here".into())
+                        .add_note("expected a closing '}' before the end of the literal".into()),
+                );
             }
         }
     }
 }
 
-fn decode_escape<'dcx>(cursor: &mut Cursor, dcx: &'dcx DiagCtx) -> Result<char, DiagBuilder<'dcx>> {
+fn decode_escape(cursor: &mut Cursor) -> Result<char, DiagBuilder> {
     // `esc_start` is the position of the backslash itself; callers call
     // `cursor.next()` to consume the `\` *before* calling `decode_escape`,
     // so we reconstruct that position here for span purposes.
@@ -167,15 +151,9 @@ fn decode_escape<'dcx>(cursor: &mut Cursor, dcx: &'dcx DiagCtx) -> Result<char, 
 
     let b_pos = cursor.loc();
     let b = cursor.next().ok_or_else(|| {
-        dcx.build_err(
-            Span {
-                start: esc_start,
-                end: esc_start,
-            },
-            "dangling backslash".into(),
-        )
-        .add_label(LabelKind::Primary, "closing quote is escaped here".into())
-        .add_note("expected an escape character after '\\'".into())
+        build_err(Span { start: esc_start, end: esc_start }, "dangling backslash".into())
+            .add_label(LabelKind::Primary, "closing quote is escaped here".into())
+            .add_note("expected an escape character after '\\'".into())
     })?;
 
     let esc = match b {
@@ -188,27 +166,25 @@ fn decode_escape<'dcx>(cursor: &mut Cursor, dcx: &'dcx DiagCtx) -> Result<char, 
         b'0' => '\0',
 
         b'x' => {
-            let esc_span = Span {
-                start: esc_start,
-                end: cursor.loc(),
-            };
-            let cp = parse_hex(cursor, dcx, esc_start)?;
+            let esc_span = Span { start: esc_start, end: cursor.loc() };
+            let cp = parse_hex(cursor, esc_start)?;
             let end = cursor.loc();
 
             // Reject UTF-16 surrogate halves (U+D800–U+DFFF). These are not valid Unicode scalar values and cannot be
             // represented as a `char`.
             if (0xD800..=0xDFFF).contains(&cp) {
-                return Err(dcx
-                    .build_err(Span { start: esc_start, end }, "invalid unicode escape".into())
-                    .add_label(LabelKind::Primary, "this escape produces a surrogate half".into())
-                    .add_note(
-                        format!(
-                            "U+{cp:04X} is a UTF-16 surrogate half and is not a valid \
+                return Err(
+                    build_err(Span { start: esc_start, end }, "invalid unicode escape".into())
+                        .add_label(LabelKind::Primary, "this escape produces a surrogate half".into())
+                        .add_note(
+                            format!(
+                                "U+{cp:04X} is a UTF-16 surrogate half and is not a valid \
                                     Unicode scalar value; surrogate halves (U+D800–U+DFFF) \
                                     cannot be used in escape sequences"
-                        )
-                        .into(),
-                    ));
+                            )
+                            .into(),
+                        ),
+                );
             }
 
             // char::from_u32 accepts all non-surrogate codepoints <= U+10FFFF so this unwrap cannot fail.
@@ -221,44 +197,36 @@ fn decode_escape<'dcx>(cursor: &mut Cursor, dcx: &'dcx DiagCtx) -> Result<char, 
 
         _ if b.is_ascii() => {
             let l = cursor.loc();
-            return Err(dcx
-                .build_err(
-                    Span {
-                        start: esc_start,
-                        end: l,
-                    },
-                    format!("unknown escape: '\\{}' is not a recognized escape sequence", b as char).into(),
-                )
-                .add_label(LabelKind::Primary, "this isn't a recognized escape sequence".into())
-                .add_note(VALID_ESCAPES.into()));
+            return Err(build_err(
+                Span { start: esc_start, end: l },
+                format!("unknown escape: '\\{}' is not a recognized escape sequence", b as char).into(),
+            )
+            .add_label(LabelKind::Primary, "this isn't a recognized escape sequence".into())
+            .add_note(VALID_ESCAPES.into()));
         }
 
         _ => {
             // The byte after `\` is the first byte of a multi-byte UTF-8
             // character. Walk the rest of that character so both the reported character and the error span are correct
             let (ch, end) = finish_char(cursor, b_pos);
-            return Err(dcx
-                .build_err(
-                    Span { start: esc_start, end },
-                    format!("unknown escape: '\\{ch}' is not a recognized escape sequence").into(),
-                )
-                .add_label(LabelKind::Primary, "this isn't a recognized escape sequence".into())
-                .add_note(VALID_ESCAPES.into()));
+            return Err(build_err(
+                Span { start: esc_start, end },
+                format!("unknown escape: '\\{ch}' is not a recognized escape sequence").into(),
+            )
+            .add_label(LabelKind::Primary, "this isn't a recognized escape sequence".into())
+            .add_note(VALID_ESCAPES.into()));
         }
     };
 
     Ok(esc)
 }
 
-pub fn parse_char<'a, 's>(lex: &'a mut logos::Lexer<'s, Token>) -> Result<char, DiagBuilder<'s>> {
+pub fn parse_char<'a, 's>(lex: &'a mut logos::Lexer<'s, Token>) -> Result<char, DiagBuilder> {
     let raw = lex.slice();
     let tok_span = current_span(lex);
 
     if raw == "''" {
-        return Err(lex
-            .extras
-            .dcx
-            .build_err(tok_span, "empty character literal".into())
+        return Err(build_err(tok_span, "empty character literal".into())
             .add_label(LabelKind::Primary, "empty here".into())
             .add_note("a char literal must contain exactly one character".into()));
     }
@@ -271,7 +239,7 @@ pub fn parse_char<'a, 's>(lex: &'a mut logos::Lexer<'s, Token>) -> Result<char, 
     let value = match cursor.peek() {
         Some(b'\\') => {
             cursor.next();
-            decode_escape(&mut cursor, lex.extras.dcx)?
+            decode_escape(&mut cursor)?
         }
         Some(_) => {
             let start = cursor.loc();
@@ -281,10 +249,7 @@ pub fn parse_char<'a, 's>(lex: &'a mut logos::Lexer<'s, Token>) -> Result<char, 
             c
         }
         None => {
-            return Err(lex
-                .extras
-                .dcx
-                .build_err(tok_span, "invalid char literal".into())
+            return Err(build_err(tok_span, "invalid char literal".into())
                 .add_label(LabelKind::Primary, "this is not a valid char literal".into()));
         }
     };
@@ -292,7 +257,7 @@ pub fn parse_char<'a, 's>(lex: &'a mut logos::Lexer<'s, Token>) -> Result<char, 
     if !cursor.is_empty() {
         // Multiple characters (or a character plus trailing junk) inside a single-quoted literal:
         // span the *entire* literal, including both quotes
-        return Err(lex.extras.dcx.build_err(
+        return Err(build_err(
             tok_span,
             "too many characters in char literal".into())
             .add_label(LabelKind::Primary, "this literal contains more than one character".into())
@@ -302,7 +267,7 @@ pub fn parse_char<'a, 's>(lex: &'a mut logos::Lexer<'s, Token>) -> Result<char, 
     Ok(value)
 }
 
-pub fn parse_str<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<String, DiagBuilder<'s>> {
+pub fn parse_str<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<String, DiagBuilder> {
     let raw = lex.slice();
     let tok_span = current_span(lex);
 
@@ -315,7 +280,7 @@ pub fn parse_str<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<String, DiagBu
     while let Some(b) = cursor.next() {
         match b {
             b'\\' => {
-                let esc = decode_escape(&mut cursor, lex.extras.dcx)?;
+                let esc = decode_escape(&mut cursor)?;
                 out.push(esc);
             }
 
@@ -336,17 +301,17 @@ pub fn parse_str<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<String, DiagBu
 }
 
 /// A `"` with no closing `"` anywhere after it.
-pub fn unterminated_str<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<etac_intern::Symbol, DiagBuilder<'s>> {
+pub fn unterminated_str<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<etac_intern::Symbol, DiagBuilder> {
     Err(unterminated(lex, "string", '"'))
 }
 
 /// A `'` with no closing `'` anywhere after it.
-pub fn unterminated_char<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<char, DiagBuilder<'s>> {
+pub fn unterminated_char<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<char, DiagBuilder> {
     Err(unterminated(lex, "character", '\''))
 }
 
-fn unterminated<'s>(lex: &logos::Lexer<'s, Token>, what: &str, quote: char) -> DiagBuilder<'s> {
-    lex.extras.dcx.build_err(
+fn unterminated<'s>(lex: &logos::Lexer<'s, Token>, what: &str, quote: char) -> DiagBuilder {
+    build_err(
         current_span(lex),
         format!("unterminated {what} literal").into())
         .add_label(LabelKind::Primary, format!("no closing {quote} after this one").into())

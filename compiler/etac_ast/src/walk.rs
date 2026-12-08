@@ -35,24 +35,55 @@ pub trait WalkableMut<V: VisitorMut> {
     fn walk(&mut self, v: &mut V) -> V::Result;
 }
 
-impl_walkable!(Ident, |self, v| { Default::default() });
-impl_walkable!(IntLit, |self, v| { Default::default() });
-impl_walkable!(BoolLit, |self, v| { Default::default() });
-impl_walkable!(CharLit, |self, v| { Default::default() });
-impl_walkable!(StringLit, |self, v| { Default::default() });
-impl_walkable!(UOpKind, |self, v| { Default::default() });
-impl_walkable!(BinOpKind, |self, v| { Default::default() });
-impl_walkable!(Error, |self, v| { Default::default() });
+impl_walkable!(Node, |self, v| { Default::default() });
+
+impl_walkable!(Ident, |self, v| { 
+    let Ident { node, sym: _ } = self;
+    node.visit(v)?;
+    Default::default()
+});
+
+impl_walkable!(IntLit, |self, v| { 
+    let IntLit { node, value: _ } = self;
+    node.visit(v)?;
+    Default::default() 
+});
+
+impl_walkable!(BoolLit, |self, v| { 
+    let BoolLit { node, value: _ } = self;
+    node.visit(v)?;
+    Default::default() 
+});
+
+impl_walkable!(CharLit, |self, v| { 
+    let CharLit { node, value: _ } = self;
+    node.visit(v)?;
+    Default::default() 
+});
+
+impl_walkable!(StringLit, |self, v| { 
+    let StringLit { node, value: _ } = self;
+    node.visit(v)?;
+    Default::default() 
+});
+
+impl_walkable!(Error, |self, v| { 
+    let Error { node } = self;
+    node.visit(v)?;
+    Default::default() 
+});
 
 impl_walkable!(Program, |self, v| {
-    let Program { uses, definitions, span: _ } = self;
+    let Program { node, uses, definitions } = self;
+    node.visit(v)?;
     uses.visit(v)?;
     definitions.visit(v)?;
     Default::default()
 });
 
 impl_walkable!(Interface, |self, v| {
-    let Interface { items, span: _ } = self;
+    let Interface { node, items } = self;
+    node.visit(v)?;
     for item in items {
         item.visit(v)?;
     }
@@ -60,7 +91,8 @@ impl_walkable!(Interface, |self, v| {
 });
 
 impl_walkable!(Use, |self, v| {
-    let Use { span: _, interface } = self;
+    let Use { node, interface } = self;
+    node.visit(v)?;
     interface.visit(v)?;
     Default::default()
 });
@@ -81,7 +113,8 @@ impl_walkable!(InterfaceItemKind, |self, v| {
 });
 
 impl_walkable!(MethodDecl, |self, v| {
-    let MethodDecl { id, params, ret_types, span: _ } = self;
+    let MethodDecl { node, id, params, ret_types } = self;
+    node.visit(v)?;
     id.visit(v)?;
     params.visit(v)?;
     ret_types.visit(v)?;
@@ -89,7 +122,8 @@ impl_walkable!(MethodDecl, |self, v| {
 });
 
 impl_walkable!(Method, |self, v| {
-    let Method { decl, body, span: _ } = self;
+    let Method { node, decl, body } = self;
+    node.visit(v)?;
     decl.visit(v)?;
     body.visit(v)?;
     Default::default()
@@ -103,7 +137,8 @@ impl_walkable!(MethodBodyKind, |self, v| {
 });
 
 impl_walkable! {GlobDecl, |self, v| {
-    let GlobDecl {id, typ, val, span:_ } = self;
+    let GlobDecl { node, id, typ, val } = self;
+    node.visit(v)?;
     typ.visit(v)?;
     id.visit(v)?;
     if let Some(s) = val {
@@ -126,7 +161,8 @@ impl_walkable!(StmtKind, |self, v| {
 });
 
 impl_walkable!(AssignStmt, |self, v| {
-    let AssignStmt { targets, values, span: _ } = self;
+    let AssignStmt { node, targets, values } = self;
+    node.visit(v)?;
     for value in values {
         value.visit(v)?;
     }
@@ -137,7 +173,8 @@ impl_walkable!(AssignStmt, |self, v| {
 });
 
 impl_walkable! {MultiDeclStmt, |self, v| {
-    let MultiDeclStmt { decls, span:_ } = self;
+    let MultiDeclStmt { node, decls } = self;
+    node.visit(v)?;
     for decl in decls {
         decl.visit(v)?;
     }
@@ -145,14 +182,16 @@ impl_walkable! {MultiDeclStmt, |self, v| {
 }}
 
 impl_walkable!(Decl, |self, v| {
-    let Decl { id, typ, span: _ } = self;
+    let Decl { node, id, typ } = self;
+    node.visit(v)?;
     typ.visit(v)?;
     id.visit(v)?;
     Default::default()
 });
 
 impl_walkable!(IfStmt, |self, v| {
-    let IfStmt { cond, then_branch, else_branch, span: _ } = self;
+    let IfStmt { node, cond, then_branch, else_branch } = self;
+    node.visit(v)?;
     cond.visit(v)?;
     then_branch.visit(v)?;
     if let Some(eb) = else_branch {
@@ -162,14 +201,16 @@ impl_walkable!(IfStmt, |self, v| {
 });
 
 impl_walkable!(WhileStmt, |self, v| {
-    let WhileStmt { cond, body, span: _ } = self;
+    let WhileStmt { node, cond, body } = self;
+    node.visit(v)?;
     cond.visit(v)?;
     body.visit(v)?;
     Default::default()
 });
 
 impl_walkable!(ReturnStmt, |self, v| {
-    let ReturnStmt { values, span: _ } = self;
+    let ReturnStmt { node, values } = self;
+    node.visit(v)?;
     for value in values {
         value.visit(v)?;
     }
@@ -177,7 +218,8 @@ impl_walkable!(ReturnStmt, |self, v| {
 });
 
 impl_walkable!(ProcCall, |self, v| {
-    let ProcCall { id, args, span: _ } = self;
+    let ProcCall { node, id, args } = self;
+    node.visit(v)?;
     id.visit(v)?;
     for arg in args {
         arg.visit(v)?;
@@ -186,7 +228,8 @@ impl_walkable!(ProcCall, |self, v| {
 });
 
 impl_walkable!(Block, |self, v| {
-    let Block { stmts, span: _ } = self;
+    let Block { node, stmts } = self;
+    node.visit(v)?;
     for stmt in stmts {
         stmt.visit(v)?;
     }
@@ -202,7 +245,8 @@ impl_walkable!(TypeKind, |self, v| {
 });
 
 impl_walkable!(ArrType, |self, v| {
-    let ArrType { of, size, span: _ } = self;
+    let ArrType { node, of, size } = self;
+    node.visit(v)?;
     if let Some(s) = size {
         s.visit(v)?;
     }
@@ -242,7 +286,10 @@ impl_walkable!(ExprKind, |self, v| {
 impl_walkable!(GlobDeclValue, |self, v| {
     match self {
         GlobDeclValue::Literal(lit_kind) => lit_kind.visit(v),
-        GlobDeclValue::Neg { value, span: _ } => value.visit(v),
+        GlobDeclValue::Neg { node, value } => {
+            node.visit(v)?;
+            value.visit(v)
+        }
     }
 });
 
@@ -263,7 +310,8 @@ impl_walkable!(ArrayLitKind, |self, v| {
 });
 
 impl_walkable!(ArrayLit, |self, v| {
-    let ArrayLit { value, span: _ } = self;
+    let ArrayLit { node, value } = self;
+    node.visit(v)?;
     for item in value {
         item.visit(v)?;
     }
@@ -271,33 +319,37 @@ impl_walkable!(ArrayLit, |self, v| {
 });
 
 impl_walkable!(ExprIndex, |self, v| {
-    let ExprIndex { array, index, span: _ } = self;
+    let ExprIndex { node, array, index } = self;
+    node.visit(v)?;
     array.visit(v)?;
     index.visit(v)?;
     Default::default()
 });
 
 impl_walkable!(LengthCall, |self, v| {
-    let LengthCall { param, span: _ } = self;
+    let LengthCall { node, param } = self;
+    node.visit(v)?;
     param.visit(v)?;
     Default::default()
 });
 
 impl_walkable!(UnaryExpr, |self, v| {
-    let UnaryExpr { op, operand, span: _ } = self;
+    let UnaryExpr { node, op, operand } = self;
+    node.visit(v)?;
     op.visit(v)?;
     operand.visit(v)?;
     Default::default()
 });
 
 impl_walkable!(UOp, |self, v| {
-    let UOp { kind, span: _ } = self;
-    kind.visit(v)?;
+    let UOp { node, kind: _ } = self;
+    node.visit(v)?;
     Default::default()
 });
 
 impl_walkable!(BinaryExpr, |self, v| {
-    let BinaryExpr { op, lhs, rhs, span: _ } = self;
+    let BinaryExpr { node, op, lhs, rhs } = self;
+    node.visit(v)?;
     lhs.visit(v)?;
     op.visit(v)?;
     rhs.visit(v)?;
@@ -305,7 +357,7 @@ impl_walkable!(BinaryExpr, |self, v| {
 });
 
 impl_walkable!(BinOp, |self, v| {
-    let BinOp { kind, span: _ } = self;
-    kind.visit(v)?;
+    let BinOp { node, kind: _ } = self;
+    node.visit(v)?;
     Default::default()
 });

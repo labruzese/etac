@@ -7,25 +7,33 @@ pub mod walk;
 pub mod visit;
 mod macros;
 
+pub type NodeId = u32;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Node {
+    nid: NodeId,
+    span: Span,
+}
+
 pub struct Error {
-    pub span: Span,
+    pub node: Node
 }
 
 // Top level
 
 pub struct Program {
-    pub span: Span,
+    pub node: Node,
     pub uses: Box<Use>,
     pub definitions: Box<DefinitionKind>,
 }
 
 pub struct Interface {
-    pub span: Span,
+    pub node: Node,
     pub items: Vec<InterfaceItemKind>,
 }
 
 pub struct Use {
-    pub span: Span,
+    pub node: Node,
     pub interface: Ident,
 }
 
@@ -43,14 +51,14 @@ pub enum InterfaceItemKind {
 }
 
 pub struct MethodDecl {
-    pub span: Span,
+    pub node: Node,
     pub id: Ident,
     pub params: Box<Decl>,
     pub ret_types: Box<TypeKind>,
 }
 
 pub struct Method {
-    pub span: Span,
+    pub node: Node,
     pub decl: MethodDecl,
     pub body: MethodBodyKind,
 }
@@ -61,7 +69,7 @@ pub enum MethodBodyKind {
 }
 
 pub struct GlobDecl {
-    pub span: Span,
+    pub node: Node,
     pub id: Ident,
     pub typ: TypeKind,
     pub val: Option<GlobDeclValue>,
@@ -81,48 +89,48 @@ pub enum StmtKind {
 }
 
 pub struct AssignStmt {
-    pub span: Span,
+    pub node: Node,
     pub targets: Vec<TargetKind>,
     pub values: Vec<ExprKind>,
 }
 
 pub struct MultiDeclStmt {
-    pub span: Span,
+    pub node: Node,
     pub decls: Vec<Decl>,
 }
 
 pub struct Decl {
-    pub span: Span,
+    pub node: Node,
     pub id: Ident,
     pub typ: TypeKind,
 }
 
 pub struct IfStmt {
-    pub span: Span,
+    pub node: Node,
     pub cond: Box<ExprKind>,
     pub then_branch: Box<StmtKind>,
     pub else_branch: Option<Box<StmtKind>>,
 }
 
 pub struct WhileStmt {
-    pub span: Span,
+    pub node: Node,
     pub cond: Box<ExprKind>,
     pub body: Box<StmtKind>,
 }
 
 pub struct ReturnStmt {
-    pub span: Span,
+    pub node: Node,
     pub values: Vec<ExprKind>,
 }
 
 pub struct ProcCall {
-    pub span: Span,
+    pub node: Node,
     pub id: Ident,
     pub args: Vec<ExprKind>,
 }
 
 pub struct Block {
-    pub span: Span,
+    pub node: Node,
     pub stmts: Vec<StmtKind>,
 }
 
@@ -136,7 +144,7 @@ pub enum TypeKind {
 }
 
 pub struct ArrType {
-    pub span: Span,
+    pub node: Node,
     pub of: Box<TypeKind>,
     pub size: Option<Box<ExprKind>>,
 }
@@ -169,13 +177,13 @@ pub enum ExprKind {
 }
 
 pub struct Ident {
-    pub span: Span,
+    pub node: Node,
     pub sym: Symbol,
 }
 
 pub enum GlobDeclValue {
     Literal(LitKind),
-    Neg { span: Span, value: IntLit },
+    Neg { node: Node, value: IntLit },
 }
 
 pub enum LitKind {
@@ -186,17 +194,17 @@ pub enum LitKind {
 }
 
 pub struct IntLit {
-    pub span: Span,
+    pub node: Node,
     pub value: u64,
 }
 
 pub struct BoolLit {
-    pub span: Span,
+    pub node: Node,
     pub value: bool,
 }
 
 pub struct CharLit {
-    pub span: Span,
+    pub node: Node,
     pub value: char,
 }
 
@@ -206,55 +214,55 @@ pub enum ArrayLitKind {
 }
 
 pub struct StringLit {
-    pub span: Span,
+    pub node: Node,
     pub value: Symbol,
 }
 
 pub struct ArrayLit {
-    pub span: Span,
+    pub node: Node,
     pub value: Vec<ExprKind>,
 }
 
 pub struct ExprIndex {
-    pub span: Span,
+    pub node: Node,
     pub array: Box<ExprKind>,
     pub index: Box<ExprKind>,
 }
 
 pub struct LengthCall {
-    pub span: Span,
+    pub node: Node,
     pub param: Box<ExprKind>,
 }
 
 // Operators
 pub struct UnaryExpr {
-    pub span: Span,
+    pub node: Node,
     pub op: UOp,
     pub operand: Box<ExprKind>,
 }
 
 pub struct UOp {
-    pub span: Span,
+    pub node: Node,
     pub kind: UOpKind,
 }
-
+// Not a node
 pub enum UOpKind {
     Neg,
     Not,
 }
 
 pub struct BinaryExpr {
-    pub span: Span,
+    pub node: Node,
     pub op: BinOp,
     pub lhs: Box<ExprKind>,
     pub rhs: Box<ExprKind>,
 }
 
 pub struct BinOp {
-    pub span: Span,
+    pub node: Node,
     pub kind: BinOpKind,
 }
-
+// Not a node
 pub enum BinOpKind {
     Add,
     Sub,
@@ -273,43 +281,43 @@ pub enum BinOpKind {
 }
 
 impl ExprKind {
-    pub fn span(&self) -> Span {
+    pub fn node(&self) -> Node {
         match self {
-            ExprKind::Id(n) => n.span,
-            ExprKind::Lit(l) => l.span(),
-            ExprKind::Index(n) => n.span,
-            ExprKind::Call(n) => n.span,
-            ExprKind::Length(n) => n.span,
-            ExprKind::Unary(n) => n.span,
-            ExprKind::Binary(n) => n.span,
-            ExprKind::Error(e) => e.span,
+            ExprKind::Id(n) => n.node,
+            ExprKind::Lit(l) => l.node(),
+            ExprKind::Index(n) => n.node,
+            ExprKind::Call(n) => n.node,
+            ExprKind::Length(n) => n.node,
+            ExprKind::Unary(n) => n.node,
+            ExprKind::Binary(n) => n.node,
+            ExprKind::Error(e) => e.node,
         }
     }
 }
 
 impl LitKind {
-    pub fn span(&self) -> Span {
+    pub fn node(&self) -> Node {
         match self {
-            LitKind::Int(n) => n.span,
-            LitKind::Bool(n) => n.span,
-            LitKind::Char(n) => n.span,
-            LitKind::Array(ArrayLitKind::String(n)) => n.span,
-            LitKind::Array(ArrayLitKind::Array(n)) => n.span,
+            LitKind::Int(n) => n.node,
+            LitKind::Bool(n) => n.node,
+            LitKind::Char(n) => n.node,
+            LitKind::Array(ArrayLitKind::String(n)) => n.node,
+            LitKind::Array(ArrayLitKind::Array(n)) => n.node,
         }
     }
 }
 
 impl StmtKind {
-    pub fn span(&self) -> Span {
+    pub fn node(&self) -> Node {
         match self {
-            StmtKind::Assign(n) => n.span,
-            StmtKind::Decls(n) => n.span,
-            StmtKind::If(n) => n.span,
-            StmtKind::While(n) => n.span,
-            StmtKind::Return(n) => n.span,
-            StmtKind::Call(n) => n.span,
-            StmtKind::Block(n) => n.span,
-            StmtKind::Error(e) => e.span,
+            StmtKind::Assign(n) => n.node,
+            StmtKind::Decls(n) => n.node,
+            StmtKind::If(n) => n.node,
+            StmtKind::While(n) => n.node,
+            StmtKind::Return(n) => n.node,
+            StmtKind::Call(n) => n.node,
+            StmtKind::Block(n) => n.node,
+            StmtKind::Error(e) => e.node,
         }
     }
 }

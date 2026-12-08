@@ -102,7 +102,7 @@ impl Token {
     pub fn kind(&self) -> TokenKind {
         match self {
             Token::EOF => TokenKind::EOF,
-            Token::Error => TokenKind::Error,
+            Token::Error(_) => TokenKind::Error,
             Token::KwUse => TokenKind::KwUse,
             Token::KwLength => TokenKind::KwLength,
             Token::KwWhile => TokenKind::KwWhile,
@@ -162,12 +162,12 @@ impl<R: etac_intern::Resolver> fmt::Display for TokenDisplay<R> {
         let name = match &self.tok {
             Token::BoolLiteral(v) => return write!(f, "BoolLiteral({v})"),
             Token::CharLiteral(v) => return write!(f, "CharLiteral({})", v.escape_default()),
-            Token::StrLiteral(v) => return write!(f, "StrLiteral({})", self.res.resolve(v).escape_default()),
+            Token::StrLiteral(v) => return write!(f, "StrLiteral({})", self.res.resolve(&v).escape_default()),
             Token::IntLiteral(v) => return write!(f, "IntLiteral({v})"),
-            Token::Identifier(v) => return write!(f, "Identifier({})", self.res.resolve(v).escape_default()),
+            Token::Identifier(v) => return write!(f, "Identifier({})", self.res.resolve(&v).escape_default()),
 
             Token::EOF => "EOF",
-            Token::Error => "Error",
+            Token::Error(_) => "Error",
             Token::KwUse => "KwUse",
             Token::KwLength => "KwLength",
             Token::KwWhile => "KwWhile",

@@ -1,4 +1,4 @@
-use etac_intern::{Interner, Resolver};
+use etac_intern::{Interner, ResolverImpl};
 use etac_source::SourceMap;
 
 mod sealed {
@@ -22,7 +22,7 @@ pub struct Parse {
 }
 
 pub struct Typck {
-    resolver: Resolver,
+    resolver: ResolverImpl,
 }
 
 impl Default for Session<Parse> {
@@ -58,7 +58,7 @@ impl Session<Parse> {
 }
 
 impl Session<Typck> {
-    pub fn resolver(&self) -> &Resolver {
+    pub fn resolver(&self) -> &ResolverImpl {
         &self.state.resolver
     }
 }

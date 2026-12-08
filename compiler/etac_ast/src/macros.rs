@@ -1,6 +1,7 @@
 #[macro_export]
 macro_rules! for_each_ast_node {
     ($cb:ident) => {
+        $cb!(Node);
         $cb!(Program);
         $cb!(Interface);
         $cb!(Use);
@@ -37,10 +38,8 @@ macro_rules! for_each_ast_node {
         $cb!(LengthCall);
         $cb!(UnaryExpr);
         $cb!(UOp);
-        $cb!(UOpKind);
         $cb!(BinaryExpr);
         $cb!(BinOp);
-        $cb!(BinOpKind);
         $cb!(Error);
     };
 }

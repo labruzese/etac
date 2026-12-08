@@ -14,9 +14,8 @@ pub struct DiagCtx {
     warnc: AtomicUsize,
 }
 
-#[derive(Clone)]
-pub struct DiagBuilder<'dcx> {
-    diag_ctx: &'dcx DiagCtx,
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DiagBuilder {
     diagnostic: Box<Diag>,
 }
 
@@ -58,56 +57,42 @@ impl DiagCtx {
             warnc: 0.into(),
         }
     }
-
-    pub fn build_err_global(&self, message: Box<str>) -> DiagBuilder<'_> {
-        self._build_err(None, message)
-    }
-    pub fn build_err(&self, at: Span, message: Box<str>) -> DiagBuilder<'_> {
-        self._build_err(Some(at), message)
-    }
-    fn _build_err(&self, at: Option<Span>, message: Box<str>) -> DiagBuilder<'_> {
-        DiagBuilder::new(&self, Level::Error, message, at, Vec::new(), Vec::new())
-    }
-
-    pub fn build_warn_global(&self, message: Box<str>) -> DiagBuilder<'_> {
-        self._build_warn(None, message)
-    }
-    pub fn build_warn(&self, at: Span, message: Box<str>) -> DiagBuilder<'_> {
-        self._build_warn(Some(at), message)
-    }
-    fn _build_warn(&self, at: Option<Span>, message: Box<str>) -> DiagBuilder<'_> {
-        DiagBuilder::new(&self, Level::Warning, message, at, Vec::new(), Vec::new())
-    }
 }
 
-impl<'dcx> DiagBuilder<'dcx> {
-    fn new(
-        dcx: &'dcx DiagCtx,
-        level: Level,
-        message: Box<str>,
-        span: Option<Span>,
-        labels: Vec<Label>,
-        notes: Vec<String>,
-    ) -> Self {
+pub fn build_err_global(message: Box<str>) -> DiagBuilder {
+    _build_err(None, message)
+}
+pub fn build_err(at: Span, message: Box<str>) -> DiagBuilder {
+    _build_err(Some(at), message)
+}
+fn _build_err(at: Option<Span>, message: Box<str>) -> DiagBuilder {
+    DiagBuilder::new(Level::Error, message, at, Vec::new(), Vec::new())
+}
+
+pub fn build_warn_global(message: Box<str>) -> DiagBuilder {
+    _build_warn(None, message)
+}
+pub fn build_warn(at: Span, message: Box<str>) -> DiagBuilder {
+    _build_warn(Some(at), message)
+}
+fn _build_warn(at: Option<Span>, message: Box<str>) -> DiagBuilder {
+    DiagBuilder::new(Level::Warning, message, at, Vec::new(), Vec::new())
+}
+
+impl DiagBuilder {
+    fn new(level: Level, message: Box<str>, span: Option<Span>, labels: Vec<Label>, notes: Vec<String>) -> Self {
         Self {
-            diag_ctx: dcx,
-            diagnostic: Box::new(Diag {
-                level,
-                message,
-                span,
-                labels,
-                notes,
-            }),
+            diagnostic: Box::new(Diag { level, message, span, labels, notes }),
         }
     }
 
-    pub fn finish(self) {
+    pub fn finish<'dcx>(self, into: &'dcx DiagCtx) {
         match self.diagnostic.level {
-            Level::Error => self.diag_ctx.errc.fetch_add(1, std::sync::atomic::Ordering::Release),
-            Level::Warning => self.diag_ctx.warnc.fetch_add(1, std::sync::atomic::Ordering::Release),
+            Level::Error => into.errc.fetch_add(1, std::sync::atomic::Ordering::Release),
+            Level::Warning => into.warnc.fetch_add(1, std::sync::atomic::Ordering::Release),
         };
 
-        self.diag_ctx.diagnostics.push(self.diagnostic)
+        into.diagnostics.push(self.diagnostic)
     }
 
     pub fn set_level(&mut self, level: Level) {
@@ -133,22 +118,14 @@ impl<'dcx> DiagBuilder<'dcx> {
     }
 }
 
-impl<'dcx> std::fmt::Debug for DiagBuilder<'dcx> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DiagBuilder")
-            .field("diagnostic", &self.diagnostic)
-            .finish()
-    }
-}
-impl<'dcx> PartialEq for DiagBuilder<'dcx> {
-    fn eq(&self, other: &Self) -> bool {
-        self.diagnostic == other.diagnostic
-    }
-}
-
-#[doc(hidden)]
-impl<'dcx> Default for DiagBuilder<'dcx> {
+impl Default for Diag {
     fn default() -> Self {
-        unimplemented!("this should never be called")
+        Self {
+            level: Level::Error,
+            message: "default diagnostic".into(),
+            span: None,
+            labels: Default::default(),
+            notes: Default::default(),
+        }
     }
 }

@@ -1,4 +1,4 @@
-use etac_errors::{DiagBuilder, DiagCtx};
+use etac_errors::{DiagBuilder, build_err_global};
 use std::path::{Path, PathBuf};
 
 pub struct ResolveContext {
@@ -11,14 +11,14 @@ impl ResolveContext {
         Self { source_root, lib_root }
     }
 
-    pub fn read_source<'dcx>(&self, path_str: &str, dcx: &'dcx DiagCtx) -> Result<Box<str>, DiagBuilder<'dcx>> {
+    pub fn read_source<'dcx>(&self, path_str: &str) -> Result<Box<str>, DiagBuilder> {
         let path = self.canonicalize_source(path_str);
 
         let real_path = std::fs::canonicalize(path)
-            .map_err(|io| dcx.build_err_global(format!("can not read source `{path_str}`: {}", io.to_string())))?;
+            .map_err(|io| build_err_global(format!("can not read source `{path_str}`: {}", io.to_string()).into()))?;
 
         let source_string = std::fs::read_to_string(&real_path)
-            .map_err(|io| dcx.build_err_global(format!("can not read source `{path_str}`: {}", io.to_string())))?;
+            .map_err(|io| build_err_global(format!("can not read source `{path_str}`: {}", io.to_string()).into()))?;
 
         Ok(source_string.into_boxed_str())
     }
