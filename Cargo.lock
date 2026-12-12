@@ -143,6 +143,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "etac_parse"
+version = "0.1.0"
+dependencies = [
+ "etac_ast",
+ "etac_errors",
+ "etac_intern",
+ "etac_lexer",
+ "etac_source",
+]
+
+[[package]]
 name = "etac_resolve"
 version = "0.1.0"
 dependencies = [
