@@ -34,7 +34,7 @@ impl<'i> Lexer<'i> {
             let span = normalize_span(llexer.extras.offset, llexer.span());
             let tok = match ltok {
                 Ok(tok) => tok,
-                Err(d) => Token::Error(d),
+                Err(d) => Token::Error(Some(d)),
             };
             kbuf.push(tok.kind());
             tbuf.push(SpannedToken { tok, span });
@@ -110,7 +110,7 @@ pub struct SpannedToken {
 #[logos(error(DiagBuilder, ukn_tok_cb))]
 pub enum Token {
     EOF,
-    Error(DiagBuilder),
+    Error(Option<DiagBuilder>),
     #[token("use")]
     KwUse,
     #[token("length")]
