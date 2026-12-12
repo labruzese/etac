@@ -11,12 +11,17 @@ pub type NodeId = u32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Node {
-    nid: NodeId,
-    span: Span,
+    pub nid: NodeId,
+    pub span: Span,
 }
 
 pub struct Error {
     pub node: Node
+}
+
+pub enum Fallible<T> {
+    Ok(T),
+    Err(Error),
 }
 
 // Top level
