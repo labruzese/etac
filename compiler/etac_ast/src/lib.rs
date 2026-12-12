@@ -19,11 +19,6 @@ pub struct Error {
     pub node: Node
 }
 
-pub enum Fallible<T> {
-    Ok(T),
-    Err(Error),
-}
-
 // Top level
 
 pub struct Program {
@@ -326,4 +321,3 @@ impl StmtKind {
         }
     }
 }
-
