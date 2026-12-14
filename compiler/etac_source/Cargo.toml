@@ -7,7 +7,6 @@ authors.workspace = true
 [dependencies]
 elsa.workspace               = true
 dashmap.workspace            = true
-crossbeam-skiplist.workspace = true
 
 [lints]
 workspace = true
