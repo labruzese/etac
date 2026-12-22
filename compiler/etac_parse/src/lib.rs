@@ -1,4 +1,4 @@
-use etac_errors::{DiagBuilder, DiagCtx, LabelKind, build_err};
+use etac_errors::{DiagBuilder, DiagCtx, build_err};
 use etac_lexer::{Lexed, SpannedToken, Token, TokenKind as Tk};
 use etac_source::Span;
 use std::fmt;
@@ -237,8 +237,11 @@ impl<'dcx> Parser<'dcx> {
         self.log_err_here();
 
         Some(self.lex_err().unwrap_or_else(|| {
-            build_err(self.cur_span(), format!("expected {what}, found {}", self.cur()).into())
-                .add_label(LabelKind::Primary, format!("expected {what}").into())
+            build_err(
+                self.cur_span(),
+                format!("expected {what}, found {}", self.cur()),
+                Some(&format!("expected {what}")),
+            )
         }))
     }
     /// Where diagnostics are emitted.
@@ -286,7 +289,7 @@ impl<'dcx> Parser<'dcx> {
             ) {
                 // diagnostic for expectation failure, attach help
                 (Some(d), true) => {
-                    self.report(d.add_note("try deleting this token".into()));
+                    self.report(d.add_note("try deleting this token"));
                     self.bump_any();
                     self.bump(k);
                 }
@@ -392,10 +395,11 @@ impl<'dcx> Parser<'dcx> {
 
         if self.at(close) {
             if junk.end > junk.start && !self.suppressed() {
-                self.report(
-                    build_err(junk, format!("unexpected tokens in this {construct_name}").into())
-                        .add_label(LabelKind::Primary, format!("expected {close} here").into()),
-                );
+                self.report(build_err(
+                    junk,
+                    format!("unexpected tokens in this {construct_name}"),
+                    Some(&format!("expected {close} here")),
+                ));
             }
             self.bump(close);
             return true;
@@ -405,9 +409,12 @@ impl<'dcx> Parser<'dcx> {
         
         if !self.suppressed() {
             self.report(
-                build_err(open, format!("unclosed {construct_name}").into())
-                    .add_label(LabelKind::Primary, format!("this {construct_name} is never closed"))
-                    .add_note(format!("expected {close} to close it")),
+                build_err(
+                    open,
+                    format!("unclosed {construct_name}"),
+                    Some(&format!("this {construct_name} is never closed")),
+                )
+                .add_note(format!("expected {close} to close it")),
             );
         }
         false

@@ -2,7 +2,7 @@
 
 use crate::{Parser, TokenSet};
 use etac_ast::*;
-use etac_errors::{DiagBuilder, LabelKind, build_err};
+use etac_errors::{DiagBuilder, build_err};
 use etac_lexer::{Token, TokenKind as Tk};
 use etac_source::Span;
 use std::{
@@ -110,10 +110,10 @@ pub fn program(p: &mut Parser) -> Program {
             p.report(
                 build_err(
                     u.as_ref().map_or(p.cur_span(), |u| u.span()),
-                    "`use` must come before definitions".into(),
+                    "`use` must come before definitions",
+                    Some("`use` is not allowed here"),
                 )
-                .add_label(LabelKind::Primary, "`use` is not allowed here".into())
-                .add_note("move this `use` to the top of the file".into()),
+                .add_note("move this `use` to the top of the file"),
             );
             uses.extend(u);
             continue;
@@ -124,13 +124,11 @@ pub fn program(p: &mut Parser) -> Program {
     }
 
     if definitions.is_empty() {
-        p.report(
-            build_err(
-                p.missing_tok_span(),
-                "a program must contain at least one definition".into(),
-            )
-            .add_label(LabelKind::Primary, "expected a method or global definition".into()),
-        );
+        p.report(build_err(
+            p.missing_tok_span(),
+            "a program must contain at least one definition",
+            Some("expected a method or global definition"),
+        ));
     }
 
     Program {

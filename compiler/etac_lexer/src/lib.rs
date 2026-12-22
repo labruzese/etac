@@ -1,4 +1,4 @@
-use etac_errors::{DiagBuilder, LabelKind, build_err};
+use etac_errors::{DiagBuilder, build_err};
 use etac_intern::{Interner, Symbol};
 use etac_source::Span;
 use logos::Logos;
@@ -213,10 +213,10 @@ fn parse_int<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<u64, DiagBuilder> 
         Ok(value) if value <= MAX_INT_LITERAL => Ok(value),
         _ => Err(build_err(
             current_span(lex),
-            "illegal integer literal: this integer literal is too large to be stored in any Eta type".into(),
+            "illegal integer literal: this integer literal is too large to be stored in any Eta type",
+            Some("this integer is too large"),
         )
-        .add_label(LabelKind::Primary, "this integer is too large".into())
-        .add_note("an `int` is 64 bits: from -9223372036854775808 to 9223372036854775807".into())),
+        .add_note("an `int` is 64 bits: from -9223372036854775808 to 9223372036854775807")),
     }
 }
 
@@ -231,5 +231,5 @@ fn normalize_span(base: u32, span: std::ops::Range<usize>) -> Span {
 }
 
 fn ukn_tok_cb<'s>(lex: &mut logos::Lexer<'s, Token>) -> DiagBuilder {
-    build_err(current_span(lex), "unknown token".into()).add_label(LabelKind::Primary, "this token".into())
+    build_err(current_span(lex), "unknown token", Some("this token"))
 }

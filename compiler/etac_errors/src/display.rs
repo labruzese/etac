@@ -1,6 +1,6 @@
 use std::{collections::HashMap, ffi::OsStr, io::IsTerminal, ops::Range};
 
-use crate::{Diag, DiagCtx, LabelKind, Level};
+use crate::{Diag, DiagCtx, Level};
 use ariadne::{Config, Report, ReportKind};
 use etac_source::{FileId, SourceMap};
 
@@ -27,15 +27,22 @@ fn make_report(
         report = report.with_note(note);
     }
 
-    for label in &diag.labels {
-        let (lspan, color) = match label.kind {
-            LabelKind::Primary => (span.start as usize..span.end as usize, ariadne::Color::Red),
-            LabelKind::Secondary(lspan) => (lspan.start as usize..lspan.end as usize, ariadne::Color::Yellow),
-        };
+    // a diagnostic with a span always points at it, even without any text to show there
+    if diag.span.is_some() {
+        let mut label = ariadne::Label::new((file_id, span)).with_color(ariadne::Color::Red);
+        if let Some(message) = &diag.primary_label {
+            label = label.with_message(message);
+        }
+        report = report.with_label(label);
+    }
+
+    for label in &diag.secondary_labels {
+        let (file_id, span) = source_map.localize_span(label.span);
+        let span = span.start as usize..span.end as usize;
         report = report.with_label(
-            ariadne::Label::new((file_id, lspan))
+            ariadne::Label::new((file_id, span))
                 .with_message(&label.message)
-                .with_color(color),
+                .with_color(ariadne::Color::Yellow),
         );
     }
 

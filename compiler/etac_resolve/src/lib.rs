@@ -15,10 +15,10 @@ impl ResolveContext {
         let path = self.canonicalize_source(path_str);
 
         let real_path = std::fs::canonicalize(path)
-            .map_err(|io| build_err_global(format!("can not read source `{path_str}`: {}", io.to_string()).into()))?;
+            .map_err(|io| build_err_global(format!("can not read source `{path_str}`: {}", io.to_string())))?;
 
         let source_string = std::fs::read_to_string(&real_path)
-            .map_err(|io| build_err_global(format!("can not read source `{path_str}`: {}", io.to_string()).into()))?;
+            .map_err(|io| build_err_global(format!("can not read source `{path_str}`: {}", io.to_string())))?;
 
         Ok(source_string.into_boxed_str())
     }
