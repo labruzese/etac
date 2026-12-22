@@ -235,7 +235,7 @@ pub enum LitKind {
 #[derive(AstNode)]
 pub struct NegIntLit {
     pub node: Node,
-    pub value: IntLit,
+    pub value: u64,
 }
 
 #[derive(AstNode)]

@@ -43,6 +43,12 @@ impl_walkable!(Ident, |self, v| {
     Default::default()
 });
 
+impl_walkable!(NegIntLit, |self, v| {
+    let NegIntLit{ node, value: _ } = self;
+    node.visit(v)?;
+    Default::default()
+});
+
 impl_walkable!(IntLit, |self, v| { 
     let IntLit { node, value: _ } = self;
     node.visit(v)?;
@@ -283,18 +289,10 @@ impl_walkable!(ExprKind, |self, v| {
     }
 });
 
-impl_walkable!(GlobDeclValue, |self, v| {
-    match self {
-        GlobDeclValue::Literal(lit_kind) => lit_kind.visit(v),
-        GlobDeclValue::Neg { node, value } => {
-            node.visit(v)?;
-            value.visit(v)
-        }
-    }
-});
 
 impl_walkable!(LitKind, |self, v| {
     match self {
+        LitKind::NegInt(neg_int_lit) => neg_int_lit.visit(v),
         LitKind::Int(int_lit) => int_lit.visit(v),
         LitKind::Bool(bool_lit) => bool_lit.visit(v),
         LitKind::Char(char_lit) => char_lit.visit(v),

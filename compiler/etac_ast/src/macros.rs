@@ -26,8 +26,8 @@ macro_rules! for_each_ast_node {
         $cb!(LValueKind);
         $cb!(ExprKind);
         $cb!(Ident);
-        $cb!(GlobDeclValue);
         $cb!(LitKind);
+        $cb!(NegIntLit);
         $cb!(IntLit);
         $cb!(BoolLit);
         $cb!(CharLit);
