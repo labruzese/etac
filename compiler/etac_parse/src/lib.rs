@@ -1,9 +1,11 @@
+#![feature(const_trait_impl, const_convert)]
+
 use etac_errors::{DiagBuilder, DiagCtx, build_err};
 use etac_lexer::{Lexed, SpannedToken, Token, TokenKind as Tk};
 use etac_source::Span;
 use std::fmt;
 
-mod grammar;
+pub mod grammar;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TokenSet(u64);
@@ -21,8 +23,8 @@ impl TokenSet {
     pub const fn of(k: Tk) -> Self {
         Self(1 << (k as u8))
     }
-    pub const fn union(self, o: Self) -> Self {
-        Self(self.0 | o.0)
+    pub const fn union(self, o: impl [const] Into<Self>) -> Self {
+        Self(self.0 | o.into().0)
     }
     pub const fn contains(self, k: Tk) -> bool {
         self.0 & (1 << (k as u8)) != 0
@@ -49,7 +51,7 @@ impl fmt::Display for TokenSet {
         }
     }
 }
-impl<const N: usize> From<[Tk; N]> for TokenSet {
+const impl<const N: usize> From<[Tk; N]> for TokenSet {
     fn from(value: [Tk; N]) -> Self {
         Self::new(&value)
     }
@@ -127,6 +129,10 @@ impl<'dcx> Parser<'dcx> {
     pub fn lookahead<const N: usize>(&self) -> Tk {
         self.toks.kinds.get(self.pos + N).copied().unwrap_or(Tk::EOF)
     }
+    /// Kind of the next N tokens; first token is the current one
+    pub fn slice<const N: usize>(&self) -> &[Tk] {
+        &self.toks.kinds[self.pos..self.pos+N]
+    }
     /// Is the current token `k`?
     pub fn at(&self, k: Tk) -> bool {
         self.cur() == k
@@ -135,9 +141,9 @@ impl<'dcx> Parser<'dcx> {
     pub fn at_any(&self, ks: TokenSet) -> bool {
         ks.contains(self.cur())
     }
-    /// Is the current token `EOF`?
-    pub fn at_eof(&self) -> bool {
-        self.at(Tk::EOF)
+    /// Is the current token _not_ `EOF`?
+    pub fn has_tokens(&self) -> bool {
+        !self.at(Tk::EOF)
     }
     /// Like `at`, but `N` tokens ahead.
     pub fn lookahead_at<const N: usize>(&self, k: Tk) -> bool {
@@ -171,7 +177,7 @@ impl<'dcx> Parser<'dcx> {
     /// Consume the current token, whatever it is. Doesn't move past `EOF`.
     pub fn bump_any(&mut self) -> &SpannedToken {
         let tk = &self.toks.stoks[self.pos()];
-        if !self.at_eof() {
+        if self.has_tokens() {
             self.pos += 1;
             self.last_consumed = tk.span.end;
         }
@@ -254,7 +260,7 @@ impl<'dcx> Parser<'dcx> {
     pub fn skip_until(&mut self, stop: TokenSet) -> Span {
         let m = self.start();
         let mut depth = 0u32;
-        while !(depth == 0 && stop.contains(self.cur())) && !self.at_eof() {
+        while !(depth == 0 && stop.contains(self.cur())) && self.has_tokens() {
             match self.cur() {
                 Tk::LParen | Tk::LBracket | Tk::BlockOpen => depth += 1,
                 Tk::RParen | Tk::RBracket | Tk::BlockClose if depth > 0 => depth -= 1,
@@ -337,7 +343,7 @@ impl<'dcx> Parser<'dcx> {
                 buf.push(e);
             }
 
-            let at_close = |s: &mut Self| s.at_any(close) || s.at_eof();
+            let at_close = |s: &mut Self| s.at_any(close) || !s.has_tokens();
 
             if self.eat(sep) {
                 // a sep here indicates another element, tokens that are in both close and

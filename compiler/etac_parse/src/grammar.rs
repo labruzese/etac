@@ -1,14 +1,11 @@
 //! The Eta grammar
 
-use crate::{Parser, TokenSet};
+use crate::{Expected, ListType, Parser, TokenSet};
 use etac_ast::*;
-use etac_errors::{DiagBuilder, build_err};
-use etac_lexer::{Token, TokenKind as Tk};
+use etac_errors::build_err;
+use etac_lexer::TokenKind as Tk;
 use etac_source::Span;
-use std::{
-    fmt,
-    sync::atomic::{AtomicU32, Ordering},
-};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 // ------------------ SETS ------------------ //
 
@@ -53,7 +50,7 @@ const STMT_FOLLOW: TokenSet = TokenSet::new(&[Tk::SemiColon, Tk::RBracket, Tk::K
 /// or `EOF`. Ignores nesting, so a call or declaration inside a body also counts.
 fn skip_to_item(p: &mut Parser, also: TokenSet) -> Span {
     let m = p.start();
-    while !p.at_eof() {
+    while p.has_tokens() {
         if p.at(Tk::KwUse) {
             break;
         }
@@ -70,7 +67,7 @@ fn skip_to_item(p: &mut Parser, also: TokenSet) -> Span {
 
 /// Forces parser to consume past `before` to ensure we don't hang
 fn force_progress(p: &mut Parser, before: usize) {
-    if p.pos() == before && !p.at_eof() {
+    if p.pos() == before && p.has_tokens() {
         p.bump_any();
     }
 }
@@ -103,13 +100,14 @@ pub fn program(p: &mut Parser) -> Program {
     let start = p.pos();
 
     let mut v = Vec::new();
-    while !p.at_eof() {
+    while p.has_tokens() {
         // report that uses must come first, but continue normally
         if p.at(Tk::KwUse) {
+            let at = p.cur_span();
             let u = use_stmt(p);
             p.report(
                 build_err(
-                    u.as_ref().map_or(p.cur_span(), |u| u.span()),
+                    u.as_ref().map_or(at, |u| u.span()),
                     "`use` must come before definitions",
                     "`use` is not allowed here",
                 )
@@ -133,7 +131,7 @@ pub fn program(p: &mut Parser) -> Program {
 
     Program {
         node: node(p.finish(m)),
-        uses: uses.into_boxed_slice(),
+        uses: uses.into(),
         definitions: definitions.into(),
     }
 }
@@ -142,7 +140,25 @@ pub fn program(p: &mut Parser) -> Program {
 /// interface ::= interface_item+
 /// ```
 pub fn interface(p: &mut Parser) -> Interface {
-    todo!()
+    let m = p.start();
+
+    let mut items = Vec::new();
+
+    while p.has_tokens() {
+        let start = p.pos();
+        items.push(interface_item(p));
+        force_progress(p, start);
+    }
+
+    if items.is_empty() {
+        p.report(build_err(
+            p.missing_tok_span(),
+            "an interface must declare at least one method",
+            "expected a method definition",
+        ));
+    }
+
+    Interface { node: node(p.finish(m)), items: items.into() }
 }
 
 /// ```text
@@ -151,35 +167,166 @@ pub fn interface(p: &mut Parser) -> Interface {
 ///
 /// `None` when there was no name to import.
 fn use_stmt(p: &mut Parser) -> Option<Use> {
-    todo!()
+    let m = p.start();
+
+    // "use"
+    p.bump(Tk::KwUse);
+
+    // ident
+    let Some(interface) = ident(p) else {
+        const STOP: TokenSet = ITEM_FIRST.union([Tk::SemiColon]);
+        p.skip_until(STOP);
+        p.eat(Tk::SemiColon);
+        return None;
+    };
+    p.eat(Tk::SemiColon);
+    Some(Use { node: node(p.finish(m)), interface })
 }
 
 /// ```text
 /// definition ::= method | glob_decl
 /// ```
 fn definition(p: &mut Parser) -> DefinitionKind {
-    todo!()
+    match p.slice::<2>() {
+        [Tk::Identifier, Tk::LParen] => DefinitionKind::Method(method(p)),
+        [Tk::Identifier, Tk::Colon] => DefinitionKind::GlobDecl(glob_decl(p)),
+        _ => {
+            p.err_expected(Expected::Definition);
+            DefinitionKind::Error(Error { node: node(skip_to_item(p, TokenSet::EMPTY)) })
+        }
+    }
 }
 
 /// ```text
 /// interface_item ::= method_decl ";"?
 /// ```
 fn interface_item(p: &mut Parser) -> InterfaceItemKind {
-    todo!()
+    match p.slice::<2>() {
+        [Tk::Identifier, Tk::LParen] => {
+            let decl = method_decl(p);
+            // report a following block
+            if p.at(Tk::BlockOpen) {
+                let body = block(p);
+                p.report(
+                    build_err(
+                        body.span(),
+                        "interfaces can not supply implementations",
+                        "this implementation",
+                    )
+                    .add_label(decl.span(), "declared here")
+                    .add_note("interfaces can only declare method; only `.eta` files can implement them"),
+                );
+            }
+            p.eat(Tk::SemiColon);
+            InterfaceItemKind::MethodDecl(decl)
+        }
+        [Tk::Identifier, Tk::Colon] => {
+            let g = glob_decl(p);
+            p.report(
+                build_err(
+                    g.span(),
+                    "an interface cannot declare a global",
+                    "global declaration not allowed in an interface",
+                )
+                .add_note("move this global into the `.eta` file that defines it"),
+            );
+            InterfaceItemKind::Error(Error { node: node(g.span()) })
+        }
+        [Tk::KwUse, _] => {
+            let at = p.cur_span();
+            let u = use_stmt(p);
+            let uspan = u.as_ref().map_or(at, |u| u.span());
+            p.report(build_err(
+                uspan,
+                "an interface cannot `use` another interface",
+                "`use` is not allowed here",
+            ));
+            InterfaceItemKind::Error(Error { node: node(uspan) })
+        }
+        _ => {
+            p.err_expected(Expected::InterfaceItem);
+            InterfaceItemKind::Error(Error { node: node(skip_to_item(p, TokenSet::EMPTY)) })
+        }
+    }
 }
 
 /// ```text
 /// method ::= method_decl block
 /// ```
 fn method(p: &mut Parser) -> Method {
-    todo!()
+    let m = p.start();
+
+    let decl = method_decl(p);
+
+    let body = match p.slice::<1>() {
+        [Tk::BlockOpen] => MethodBodyKind::Block(block(p)),
+        _ => {
+            p.report(
+                build_err(
+                    p.missing_tok_span(),
+                    "this method has no body",
+                    format!("expected {}", Tk::BlockOpen),
+                )
+                .add_label(decl.span(), "declared here")
+                .add_note("a method can be used before it is defined, so there is no need to forward declare it")
+                .add_note("move method declarations to an interface (`.eti`)"),
+            );
+            MethodBodyKind::Error(Error { node: node(skip_to_item(p, [Tk::BlockOpen].into())) })
+        }
+    };
+
+    Method { node: node(p.finish(m)), decl, body }
 }
 
 /// ```text
 /// method_decl ::= ident "(" decl,* ")" (":" type,+)?
 /// ```
 fn method_decl(p: &mut Parser) -> MethodDecl {
-    todo!()
+    let m = p.start();
+
+    let id = ident_at(p);
+
+    let params = match p.slice::<1>() {
+        [Tk::LParen] => {
+            let open = p.bump(Tk::LParen);
+            let saved = p.enter_recovery([Tk::RParen, Tk::Comma].into());
+            let params = p.seperated(
+                /* by */ Tk::Comma,
+                /* close */ [Tk::RParen].into(),
+                /* first */ DECL_FIRST,
+                /* error */ Expected::Param,
+                /* list */ ListType::Any,
+                /* elem */ |p| Some(decl(p)),
+            );
+            p.leave_recovery(saved);
+            p.expect_close(Tk::RParen, open, "method parameters");
+            params
+        }
+        _ => {
+            let _result = p.expect(Tk::LParen);
+            Vec::new()
+        }
+    };
+
+    let ret_types = if p.eat(Tk::Colon) {
+        p.seperated(
+            /* by */ Tk::Comma,
+            /* close */ ITEM_FIRST.union([Tk::BlockOpen]),
+            /* first */ TYPE_FIRST,
+            /* error */ Expected::Type,
+            /* list */ ListType::NonEmpty,
+            /* elem */ |p| Some(ty(p, Sizes::Allowed)),
+        )
+    } else {
+        Vec::new()
+    };
+
+    MethodDecl {
+        node: node(p.finish(m)),
+        id,
+        params: params.into(),
+        ret_types: ret_types.into(),
+    }
 }
 
 /// ```text
@@ -203,8 +350,6 @@ fn block(p: &mut Parser) -> Block {
 /// ```text
 /// stmt ::= if | while | return | block | assign | decls | call
 /// ```
-///
-/// Recursion point: needs `ensure_sufficient_stack`.
 fn stmt(p: &mut Parser) -> StmtKind {
     todo!()
 }
