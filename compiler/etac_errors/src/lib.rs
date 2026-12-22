@@ -25,7 +25,7 @@ pub struct Diag {
     message: Box<str>,
     span: Option<Span>,
     /// Text shown at `span`.
-    primary_label: Option<String>,
+    primary_label: Option<Box<str>>,
     secondary_labels: Vec<Label>,
     notes: Vec<String>,
 }
@@ -34,7 +34,7 @@ pub struct Diag {
 #[derive(Debug, PartialEq, Clone)]
 struct Label {
     span: Span,
-    message: String,
+    message: Box<str>,
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -58,20 +58,20 @@ pub fn build_err_global(message: impl Into<Box<str>>) -> DiagBuilder {
     DiagBuilder::new(Level::Error, message.into(), None, None)
 }
 /// An error at `at`. `label` is the text shown at that span, `None` marks the span without any text.
-pub fn build_err(at: Span, message: impl Into<Box<str>>, label: Option<&str>) -> DiagBuilder {
-    DiagBuilder::new(Level::Error, message.into(), Some(at), label)
+pub fn build_err(at: Span, message: impl Into<Box<str>>, label: impl Into<Box<str>>) -> DiagBuilder {
+    DiagBuilder::new(Level::Error, message.into(), Some(at), Some(label.into()))
 }
 
 pub fn build_warn_global(message: impl Into<Box<str>>) -> DiagBuilder {
     DiagBuilder::new(Level::Warning, message.into(), None, None)
 }
 /// A warning at `at`. `label` is the text shown at that span, `None` marks the span without any text.
-pub fn build_warn(at: Span, message: impl Into<Box<str>>, label: Option<&str>) -> DiagBuilder {
-    DiagBuilder::new(Level::Warning, message.into(), Some(at), label)
+pub fn build_warn(at: Span, message: impl Into<Box<str>>, label: impl Into<Box<str>>) -> DiagBuilder {
+    DiagBuilder::new(Level::Warning, message.into(), Some(at), Some(label.into()))
 }
 
 impl DiagBuilder {
-    fn new(level: Level, message: Box<str>, span: Option<Span>, primary_label: Option<&str>) -> Self {
+    fn new(level: Level, message: Box<str>, span: Option<Span>, primary_label: Option<Box<str>>) -> Self {
         Self {
             diagnostic: Box::new(Diag {
                 level,
@@ -105,7 +105,7 @@ impl DiagBuilder {
     /// Replaces the text shown at the diagnostic's own span, for callers that know more than whoever built it.
     ///
     /// Panics on a global diagnostic, since it has no span to label.
-    pub fn set_primary_label(&mut self, message: impl Into<String>) {
+    pub fn set_primary_label(&mut self, message: impl Into<Box<str>>) {
         assert!(
             self.diagnostic.span.is_some(),
             "a global diagnostic can't have a primary label"
@@ -113,7 +113,7 @@ impl DiagBuilder {
         self.diagnostic.primary_label = Some(message.into());
     }
     /// Adds a secondary label, pointing at other code related to the diagnostic.
-    pub fn add_label(mut self, at: Span, message: impl Into<String>) -> Self {
+    pub fn add_label(mut self, at: Span, message: impl Into<Box<str>>) -> Self {
         self.diagnostic
             .secondary_labels
             .push(Label { span: at, message: message.into() });

@@ -240,7 +240,7 @@ impl<'dcx> Parser<'dcx> {
             build_err(
                 self.cur_span(),
                 format!("expected {what}, found {}", self.cur()),
-                Some(&format!("expected {what}")),
+                format!("expected {what}"),
             )
         }))
     }
@@ -398,7 +398,7 @@ impl<'dcx> Parser<'dcx> {
                 self.report(build_err(
                     junk,
                     format!("unexpected tokens in this {construct_name}"),
-                    Some(&format!("expected {close} here")),
+                    format!("expected {close} here"),
                 ));
             }
             self.bump(close);
@@ -412,7 +412,7 @@ impl<'dcx> Parser<'dcx> {
                 build_err(
                     open,
                     format!("unclosed {construct_name}"),
-                    Some(&format!("this {construct_name} is never closed")),
+                    format!("this {construct_name} is never closed"),
                 )
                 .add_note(format!("expected {close} to close it")),
             );

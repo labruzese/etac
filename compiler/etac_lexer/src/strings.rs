@@ -54,7 +54,7 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, open: u32) -> Result<u32, DiagBuilder> {
         return Err(build_err(
             Span { start: open, end: open + 2 },
             "expected '{' after '\\x'",
-            Some("at this escape sequence"),
+            "at this escape sequence",
         ));
     }
 
@@ -78,7 +78,7 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, open: u32) -> Result<u32, DiagBuilder> {
                     return Err(build_err(
                         Span { start: open, end: close },
                         "empty unicode escape expected non-empty hex between '{' and '}'",
-                        Some("expected non-empty hex here"),
+                        "expected non-empty hex here",
                     ));
                 }
 
@@ -99,7 +99,7 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, open: u32) -> Result<u32, DiagBuilder> {
                         build_err(
                             Span { start: digits_start, end: cursor.pos },
                             "too many hex digits in unicode escape",
-                            Some("too many hex digits here"),
+                            "too many hex digits here",
                         )
                         .add_note("at most 6 hex digits are allowed between '{' and '}' (codepoints only go up to 10FFFF), e.g. '\\x{10FFFF}'"),
                     );
@@ -120,7 +120,7 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, open: u32) -> Result<u32, DiagBuilder> {
                         build_err(
                             Span { start: digits_start, end: cursor.pos },
                             "unicode escape out of range",
-                            Some("this isn't a valid codepoint"),
+                            "this isn't a valid codepoint",
                         )
                         .add_note("the maximum valid codepoint is U+10FFFF ('\\x{10FFFF}')"),
                     );
@@ -134,7 +134,7 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, open: u32) -> Result<u32, DiagBuilder> {
                 return Err(build_err(
                     Span { start, end },
                     format!("invalid hex digit '{ch}' in unicode escape"),
-                    Some("inside this unicode escape"),
+                    "inside this unicode escape",
                 )
                 .add_note("only the digits 0-9 and letters a-f/A-F are allowed inside '\\x{...}'"));
             }
@@ -144,7 +144,7 @@ fn parse_hex<'dcx>(cursor: &mut Cursor, open: u32) -> Result<u32, DiagBuilder> {
                 return Err(build_err(
                     Span { start: open, end },
                     "unterminated unicode escape",
-                    Some("unicode escape unclosed here"),
+                    "unicode escape unclosed here",
                 )
                 .add_note("expected a closing '}' before the end of the literal"));
             }
@@ -163,7 +163,7 @@ fn decode_escape(cursor: &mut Cursor) -> Result<char, DiagBuilder> {
         build_err(
             Span { start: esc_start, end: esc_start },
             "dangling backslash",
-            Some("closing quote is escaped here"),
+            "closing quote is escaped here",
         )
         .add_note("expected an escape character after '\\'")
     })?;
@@ -188,7 +188,7 @@ fn decode_escape(cursor: &mut Cursor) -> Result<char, DiagBuilder> {
                 return Err(build_err(
                     Span { start: esc_start, end },
                     "invalid unicode escape",
-                    Some("this escape produces a surrogate half"),
+                    "this escape produces a surrogate half",
                 )
                 .add_note(format!(
                     "U+{cp:04X} is a UTF-16 surrogate half and is not a valid \
@@ -210,7 +210,7 @@ fn decode_escape(cursor: &mut Cursor) -> Result<char, DiagBuilder> {
             return Err(build_err(
                 Span { start: esc_start, end: l },
                 format!("unknown escape: '\\{}' is not a recognized escape sequence", b as char),
-                Some("this isn't a recognized escape sequence"),
+                "this isn't a recognized escape sequence",
             )
             .add_note(VALID_ESCAPES));
         }
@@ -222,7 +222,7 @@ fn decode_escape(cursor: &mut Cursor) -> Result<char, DiagBuilder> {
             return Err(build_err(
                 Span { start: esc_start, end },
                 format!("unknown escape: '\\{ch}' is not a recognized escape sequence"),
-                Some("this isn't a recognized escape sequence"),
+                "this isn't a recognized escape sequence",
             )
             .add_note(VALID_ESCAPES));
         }
@@ -236,7 +236,7 @@ pub fn parse_char<'a, 's>(lex: &'a mut logos::Lexer<'s, Token>) -> Result<char, 
     let tok_span = current_span(lex);
 
     if raw == "''" {
-        return Err(build_err(tok_span, "empty character literal", Some("empty here"))
+        return Err(build_err(tok_span, "empty character literal", "empty here")
             .add_note("a char literal must contain exactly one character"));
     }
 
@@ -261,7 +261,7 @@ pub fn parse_char<'a, 's>(lex: &'a mut logos::Lexer<'s, Token>) -> Result<char, 
             return Err(build_err(
                 tok_span,
                 "invalid char literal",
-                Some("this is not a valid char literal"),
+                "this is not a valid char literal",
             ));
         }
     };
@@ -272,7 +272,7 @@ pub fn parse_char<'a, 's>(lex: &'a mut logos::Lexer<'s, Token>) -> Result<char, 
         return Err(build_err(
             tok_span,
             "too many characters in char literal",
-            Some("this literal contains more than one character"),
+            "this literal contains more than one character",
         )
         .add_note("a char literal must contain exactly one character; did you mean to use a string literal (\"...\") instead?"));
     }
@@ -327,7 +327,7 @@ fn unterminated<'s>(lex: &logos::Lexer<'s, Token>, what: &str, quote: char) -> D
     build_err(
         current_span(lex),
         format!("unterminated {what} literal"),
-        Some(&format!("no closing {quote} after this one")),
+        format!("no closing {quote} after this one"),
     )
     .add_note(format!(
         "a {what} literal can run over several lines, so if this one looks closed, an earlier one is missing its {quote}"

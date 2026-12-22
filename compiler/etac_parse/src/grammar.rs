@@ -111,7 +111,7 @@ pub fn program(p: &mut Parser) -> Program {
                 build_err(
                     u.as_ref().map_or(p.cur_span(), |u| u.span()),
                     "`use` must come before definitions",
-                    Some("`use` is not allowed here"),
+                    "`use` is not allowed here",
                 )
                 .add_note("move this `use` to the top of the file"),
             );
@@ -127,7 +127,7 @@ pub fn program(p: &mut Parser) -> Program {
         p.report(build_err(
             p.missing_tok_span(),
             "a program must contain at least one definition",
-            Some("expected a method or global definition"),
+            "expected a method or global definition",
         ));
     }
 

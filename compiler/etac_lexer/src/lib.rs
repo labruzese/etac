@@ -214,7 +214,7 @@ fn parse_int<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<u64, DiagBuilder> 
         _ => Err(build_err(
             current_span(lex),
             "illegal integer literal: this integer literal is too large to be stored in any Eta type",
-            Some("this integer is too large"),
+            "this integer is too large",
         )
         .add_note("an `int` is 64 bits: from -9223372036854775808 to 9223372036854775807")),
     }
@@ -231,5 +231,5 @@ fn normalize_span(base: u32, span: std::ops::Range<usize>) -> Span {
 }
 
 fn ukn_tok_cb<'s>(lex: &mut logos::Lexer<'s, Token>) -> DiagBuilder {
-    build_err(current_span(lex), "unknown token", Some("this token"))
+    build_err(current_span(lex), "unknown token", "this token")
 }
