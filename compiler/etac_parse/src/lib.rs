@@ -3,7 +3,7 @@ use etac_lexer::{Lexed, SpannedToken, Token, TokenKind as Tk};
 use etac_source::Span;
 use std::fmt;
 
-// mod grammar;
+mod grammar;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TokenSet(u64);
