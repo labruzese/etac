@@ -2,7 +2,7 @@
 
 use crate::{Parser, TokenSet};
 use etac_ast::*;
-use etac_errors::{DiagBuilder, build_err};
+use etac_errors::{DiagBuilder, LabelKind, build_err};
 use etac_lexer::{Token, TokenKind as Tk};
 use etac_source::Span;
 use std::{
@@ -135,7 +135,7 @@ pub fn program(p: &mut Parser) -> Program {
 
     Program {
         node: node(p.finish(m)),
-        uses: uses.into(),
+        uses: uses.into_boxed_slice(),
         definitions: definitions.into(),
     }
 }
@@ -188,13 +188,6 @@ fn method_decl(p: &mut Parser) -> MethodDecl {
 /// glob_decl ::= ident ":" type ("=" glob_decl_value)? ";"?
 /// ```
 fn glob_decl(p: &mut Parser) -> GlobDecl {
-    todo!()
-}
-
-/// ```text
-/// glob_decl_value ::= literal | "-" int_literal
-/// ```
-fn glob_decl_value(p: &mut Parser) -> Option<GlobDeclValue> {
     todo!()
 }
 
@@ -374,14 +367,9 @@ fn ident(p: &mut Parser) -> Option<Ident> {
 /// Consume a literal the caller has already checked for.
 ///
 /// ```text
-/// literal ::= int_literal | bool_literal | char_literal | str_literal | array_lit
+/// literal ::= neg_int_literal | int_literal | bool_literal | char_literal | str_literal | array_lit
 /// ```
 fn lit_at(p: &mut Parser) -> LitKind {
-    todo!()
-}
-
-/// Consume an integer literal the caller has already checked for.
-fn int_lit_at(p: &mut Parser) -> IntLit {
     todo!()
 }
 

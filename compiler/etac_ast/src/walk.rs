@@ -82,8 +82,12 @@ impl_walkable!(Error, |self, v| {
 impl_walkable!(Program, |self, v| {
     let Program { node, uses, definitions } = self;
     node.visit(v)?;
-    uses.visit(v)?;
-    definitions.visit(v)?;
+    for u in uses {
+        u.visit(v)?;
+    }
+    for definition in definitions {
+        definition.visit(v)?;
+    }
     Default::default()
 });
 
@@ -122,8 +126,12 @@ impl_walkable!(MethodDecl, |self, v| {
     let MethodDecl { node, id, params, ret_types } = self;
     node.visit(v)?;
     id.visit(v)?;
-    params.visit(v)?;
-    ret_types.visit(v)?;
+    for param in params {
+        param.visit(v)?;
+    }
+    for ret_type in ret_types {
+        ret_type.visit(v)?;
+    }
     Default::default()
 });
 

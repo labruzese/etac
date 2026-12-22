@@ -42,14 +42,14 @@ pub struct Error {
 #[derive(AstNode)]
 pub struct Program {
     pub node: Node,
-    pub uses: Box<Use>,
-    pub definitions: Box<DefinitionKind>,
+    pub uses: Box<[Use]>,
+    pub definitions: Box<[DefinitionKind]>,
 }
 
 #[derive(AstNode)]
 pub struct Interface {
     pub node: Node,
-    pub items: Vec<InterfaceItemKind>,
+    pub items: Box<[InterfaceItemKind]>,
 }
 
 #[derive(AstNode)]
@@ -77,8 +77,8 @@ pub enum InterfaceItemKind {
 pub struct MethodDecl {
     pub node: Node,
     pub id: Ident,
-    pub params: Box<Decl>,
-    pub ret_types: Box<TypeKind>,
+    pub params: Box<[Decl]>,
+    pub ret_types: Box<[TypeKind]>,
 }
 
 #[derive(AstNode)]
@@ -119,14 +119,14 @@ pub enum StmtKind {
 #[derive(AstNode)]
 pub struct AssignStmt {
     pub node: Node,
-    pub targets: Vec<TargetKind>,
-    pub values: Vec<ExprKind>,
+    pub targets: Box<[TargetKind]>,
+    pub values: Box<[ExprKind]>,
 }
 
 #[derive(AstNode)]
 pub struct MultiDeclStmt {
     pub node: Node,
-    pub decls: Vec<Decl>,
+    pub decls: Box<[Decl]>,
 }
 
 #[derive(AstNode)]
@@ -154,20 +154,20 @@ pub struct WhileStmt {
 #[derive(AstNode)]
 pub struct ReturnStmt {
     pub node: Node,
-    pub values: Vec<ExprKind>,
+    pub values: Box<[ExprKind]>,
 }
 
 #[derive(AstNode)]
 pub struct ProcCall {
     pub node: Node,
     pub id: Ident,
-    pub args: Vec<ExprKind>,
+    pub args: Box<[ExprKind]>,
 }
 
 #[derive(AstNode)]
 pub struct Block {
     pub node: Node,
-    pub stmts: Vec<StmtKind>,
+    pub stmts: Box<[StmtKind]>,
 }
 
 // Types
@@ -271,7 +271,7 @@ pub struct StringLit {
 #[derive(AstNode)]
 pub struct ArrayLit {
     pub node: Node,
-    pub value: Vec<ExprKind>,
+    pub value: Box<[ExprKind]>,
 }
 
 #[derive(AstNode)]
