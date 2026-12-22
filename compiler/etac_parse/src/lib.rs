@@ -49,6 +49,11 @@ impl fmt::Display for TokenSet {
         }
     }
 }
+impl<const N: usize> From<[Tk; N]> for TokenSet {
+    fn from(value: [Tk; N]) -> Self {
+        Self::new(&value)
+    }
+}
 
 #[derive(Clone, Copy)]
 pub enum Expected {
@@ -114,24 +119,31 @@ impl<'dcx> Parser<'dcx> {
         }
     }
 
+    /// Kind of the current token.
     pub fn cur(&self) -> Tk {
         self.toks.kinds[self.pos]
     }
+    /// Kind of the token `N` past the current one, `EOF` if that runs off the end.
     pub fn lookahead<const N: usize>(&self) -> Tk {
         self.toks.kinds.get(self.pos + N).copied().unwrap_or(Tk::EOF)
     }
+    /// Is the current token `k`?
     pub fn at(&self, k: Tk) -> bool {
         self.cur() == k
     }
+    /// Is the current token in `ks`?
     pub fn at_any(&self, ks: TokenSet) -> bool {
         ks.contains(self.cur())
     }
+    /// Is the current token `EOF`?
     pub fn at_eof(&self) -> bool {
         self.at(Tk::EOF)
     }
+    /// Like `at`, but `N` tokens ahead.
     pub fn lookahead_at<const N: usize>(&self, k: Tk) -> bool {
         self.lookahead::<N>() == k
     }
+    /// Do the next `N` tokens, including the current one, match `tl`?
     pub fn matches<const N: usize>(&self, tl: [TokenSet; N]) -> bool {
         let kinds = &self.toks.kinds[self.pos..];
         if N > kinds.len() {
@@ -139,27 +151,33 @@ impl<'dcx> Parser<'dcx> {
         }
         tl.iter().zip(kinds).all(|(ts, k)| ts.contains(*k))
     }
+    /// Index of the current token.
     pub fn pos(&self) -> usize {
         self.pos
     }
+    /// Span of the current token.
     pub fn cur_span(&self) -> Span {
         self.toks.stoks[self.pos()].span
     }
+    /// Empty span right after the last consumed token, for pointing at something that isn't there.
     pub fn missing_tok_span(&self) -> Span {
         Span { start: self.last_consumed, end: self.last_consumed }
     }
+    /// Consume the current token, which must be `k`. Use `expect` if it might not be.
     pub fn bump(&mut self, k: Tk) -> Span {
         debug_assert!(self.at(k), "bump({k}) but the cursor is at {}", self.cur());
         self.bump_any().span
     }
+    /// Consume the current token, whatever it is. Doesn't move past `EOF`.
     pub fn bump_any(&mut self) -> &SpannedToken {
         let tk = &self.toks.stoks[self.pos()];
         if !self.at_eof() {
             self.pos += 1;
-            self.last_consumed = tk.span.start;
+            self.last_consumed = tk.span.end;
         }
         tk
     }
+    /// Consume the current token if it's `k`. No error if it isn't.
     pub fn eat(&mut self, k: Tk) -> bool {
         let eat = self.at(k);
         if eat {
@@ -168,41 +186,50 @@ impl<'dcx> Parser<'dcx> {
         eat
     }
 
+    /// Start a span at the current token. End it with `finish`.
     pub fn start(&self) -> Marker {
         Marker(self.cur_span().start)
     }
+    /// Span from `m` through the last consumed token. Empty if nothing was consumed.
     pub fn finish(&self, m: Marker) -> Span {
         Span { start: m.0, end: self.last_consumed.max(m.0) }
     }
 
+    /// Add `extra` to the tokens recovery won't skip. Returns the old set for `leave_recovery`.
     pub fn enter_recovery(&mut self, extra: TokenSet) -> TokenSet {
         let saved = self.recovery;
         self.recovery = saved.union(extra);
         saved
     }
+    /// Restore the set returned by `enter_recovery`.
     pub fn leave_recovery(&mut self, saved: TokenSet) {
         self.recovery = saved;
     }
 
+    /// Has an error already been raised at this token?
     fn suppressed(&self) -> bool {
         self.last_err.is_some_and(|pos| pos == self.pos())
     }
+    /// Take the lexer's diagnostic if the current token is a lex error.
     fn lex_err(&mut self) -> Option<DiagBuilder> {
         match self.toks.stoks[self.pos()].tok {
             Token::Error(ref mut d) => Some(d.take().expect("only try and move lex error once")),
             _ => None,
         }
     }
+    /// Mark the current token as errored without emitting anything. `err_expected` returns `None`
+    /// until the cursor moves.
     pub fn log_err_here(&mut self) {
         self.last_err = Some(self.pos());
     }
 
-    // report this diagnostic (no checks)
+    /// Emit `d` and mark the current token as errored. Doesn't check for suppression.
     pub fn report(&mut self, d: DiagBuilder) {
         self.last_err = Some(self.pos());
         d.finish(self.dcx);
     }
-    // report `what` at the current token, don't move
+    /// Build an "expected `what`" error at the current token, or the lexer's error if it has one.
+    /// `None` if this token already errored. Doesn't emit or move, pass the result to `report`.
     pub fn err_expected(&mut self, what: Expected) -> Option<DiagBuilder> {
         if self.suppressed() {
             return None;
@@ -214,14 +241,17 @@ impl<'dcx> Parser<'dcx> {
                 .add_label(LabelKind::Primary, format!("expected {what}").into())
         }))
     }
+    /// Where diagnostics are emitted.
     pub fn dcx(&self) -> &'dcx DiagCtx {
         self.dcx
     }
 
+    /// Skip to the next token in `stop`, stepping over balanced delimiters. Also stops at an
+    /// unmatched closer or `EOF`. Returns the skipped span.
     pub fn skip_until(&mut self, stop: TokenSet) -> Span {
         let m = self.start();
         let mut depth = 0u32;
-        while !(depth == 0 && !stop.contains(self.cur())) && !self.at_eof() {
+        while !(depth == 0 && stop.contains(self.cur())) && !self.at_eof() {
             match self.cur() {
                 Tk::LParen | Tk::LBracket | Tk::BlockOpen => depth += 1,
                 Tk::RParen | Tk::RBracket | Tk::BlockClose if depth > 0 => depth -= 1,
@@ -233,8 +263,12 @@ impl<'dcx> Parser<'dcx> {
         self.finish(m)
     }
 
+    /// Report that `what` was expected, then skip to `stop` or the recovery set. The returned error
+    /// node covers the skipped tokens.
     pub fn err_and_recover(&mut self, what: Expected, stop: TokenSet) -> etac_ast::Error {
-        self.err_expected(what);
+        if let Some(d) = self.err_expected(what) {
+            self.report(d);
+        }
         let id = self.next_node;
         self.next_node += 1;
         etac_ast::Error {
@@ -242,9 +276,8 @@ impl<'dcx> Parser<'dcx> {
         }
     }
 
-    // Will do do 1 token deletion if needed. `Err` means  `k` was not where it belongs, which
-    // has been reported. Even if we eventually found `k` after a deletion. Doesn't bump if no `k`
-    // found.
+    /// Consume `k` or report it missing. If `k` is one token ahead, drops the token in the
+    /// way (unless it's in the recovery set) and consumes `k`, but still returns `Err`.
     pub fn expect(&mut self, k: Tk) -> Result<(), ()> {
         self.eat(k).ok_or_else(|| {
             match (
@@ -269,8 +302,13 @@ impl<'dcx> Parser<'dcx> {
         })
     }
 
-    // parse_elem is responsible for handling any errors, and updating parser state, including updating the parser state
-    // to note errors. Some(e) will be added to the vec, None will do nothing with that token.
+    /// Parse a list of elements separated by `sep`, up to but not including `close`.
+    ///
+    /// Only `Trailing` allows a trailing `sep`; otherwise `what` is reported as missing after it.
+    /// Only `NonEmpty` rejects an empty list, calling `parse_elem` at `close` to raise an error.
+    ///
+    /// `parse_elem` reports its own errors and returns `None` to leave an element out. It must
+    /// consume something when at `elem_first_set`, otherwise this never terminates.
     pub fn seperated<T>(
         &mut self,
         sep: Tk,
@@ -342,8 +380,8 @@ impl<'dcx> Parser<'dcx> {
         buf
     }
 
-    // consume closing half of something delimited. just before the closer is skipped; a missing
-    // closer is reported against the opener.
+    /// Consume `close`, reporting and skipping any junk before it. If there is no `close`, reports
+    /// `construct_name` as unclosed at `open` and returns `false`.
     pub fn expect_close(&mut self, close: Tk, open: Span, construct_name: &str) -> bool {
         if self.eat(close) {
             return true;
