@@ -1,11 +1,14 @@
 #![feature(try_trait_v2)]
+extern crate self as etac_ast;
 
 use etac_intern::Symbol;
+use etac_macros::AstNode;
 use etac_source::Span;
 
-pub mod walk;
-pub mod visit;
+
 mod macros;
+pub mod visit;
+pub mod walk;
 
 pub type NodeId = u32;
 
@@ -14,24 +17,42 @@ pub struct Node {
     pub nid: NodeId,
     pub span: Span,
 }
+pub trait AstNode {
+    fn node(&self) -> Node;
+    fn nid(&self) -> NodeId {
+        self.node().nid
+    }
+    fn span(&self) -> Span {
+        self.node().span
+    }
+}
+impl AstNode for Node {
+    fn node(&self) -> Node {
+        *self
+    }
+}
 
+#[derive(AstNode)]
 pub struct Error {
-    pub node: Node
+    pub node: Node,
 }
 
 // Top level
 
+#[derive(AstNode)]
 pub struct Program {
     pub node: Node,
     pub uses: Box<Use>,
     pub definitions: Box<DefinitionKind>,
 }
 
+#[derive(AstNode)]
 pub struct Interface {
     pub node: Node,
     pub items: Vec<InterfaceItemKind>,
 }
 
+#[derive(AstNode)]
 pub struct Use {
     pub node: Node,
     pub interface: Ident,
@@ -39,17 +60,20 @@ pub struct Use {
 
 // Definitions
 
+#[derive(AstNode)]
 pub enum DefinitionKind {
     Method(Method),
     GlobDecl(GlobDecl),
     Error(Error),
 }
 
+#[derive(AstNode)]
 pub enum InterfaceItemKind {
     MethodDecl(MethodDecl),
     Error(Error),
 }
 
+#[derive(AstNode)]
 pub struct MethodDecl {
     pub node: Node,
     pub id: Ident,
@@ -57,26 +81,30 @@ pub struct MethodDecl {
     pub ret_types: Box<TypeKind>,
 }
 
+#[derive(AstNode)]
 pub struct Method {
     pub node: Node,
     pub decl: MethodDecl,
     pub body: MethodBodyKind,
 }
 
+#[derive(AstNode)]
 pub enum MethodBodyKind {
     Block(Block),
     Error(Error),
 }
 
+#[derive(AstNode)]
 pub struct GlobDecl {
     pub node: Node,
     pub id: Ident,
     pub typ: TypeKind,
-    pub val: Option<GlobDeclValue>,
+    pub val: Option<LitKind>,
 }
 
 // Statements
 
+#[derive(AstNode)]
 pub enum StmtKind {
     Assign(AssignStmt),
     Decls(MultiDeclStmt),
@@ -88,23 +116,27 @@ pub enum StmtKind {
     Error(Error),
 }
 
+#[derive(AstNode)]
 pub struct AssignStmt {
     pub node: Node,
     pub targets: Vec<TargetKind>,
     pub values: Vec<ExprKind>,
 }
 
+#[derive(AstNode)]
 pub struct MultiDeclStmt {
     pub node: Node,
     pub decls: Vec<Decl>,
 }
 
+#[derive(AstNode)]
 pub struct Decl {
     pub node: Node,
     pub id: Ident,
     pub typ: TypeKind,
 }
 
+#[derive(AstNode)]
 pub struct IfStmt {
     pub node: Node,
     pub cond: Box<ExprKind>,
@@ -112,23 +144,27 @@ pub struct IfStmt {
     pub else_branch: Option<Box<StmtKind>>,
 }
 
+#[derive(AstNode)]
 pub struct WhileStmt {
     pub node: Node,
     pub cond: Box<ExprKind>,
     pub body: Box<StmtKind>,
 }
 
+#[derive(AstNode)]
 pub struct ReturnStmt {
     pub node: Node,
     pub values: Vec<ExprKind>,
 }
 
+#[derive(AstNode)]
 pub struct ProcCall {
     pub node: Node,
     pub id: Ident,
     pub args: Vec<ExprKind>,
 }
 
+#[derive(AstNode)]
 pub struct Block {
     pub node: Node,
     pub stmts: Vec<StmtKind>,
@@ -136,13 +172,15 @@ pub struct Block {
 
 // Types
 
+#[derive(AstNode)]
 pub enum TypeKind {
     Array(ArrType),
-    Int(Span),
-    Bool(Span),
+    Int(Node),
+    Bool(Node),
     Error(Error),
 }
 
+#[derive(AstNode)]
 pub struct ArrType {
     pub node: Node,
     pub of: Box<TypeKind>,
@@ -151,13 +189,15 @@ pub struct ArrType {
 
 // Targets & LValues
 
+#[derive(AstNode)]
 pub enum TargetKind {
     LValue(LValueKind),
     Decl(Decl),
-    Discard(Span),
+    Discard(Node),
     Error(Error),
 }
 
+#[derive(AstNode)]
 pub enum LValueKind {
     Id(Ident),
     Index(ExprIndex),
@@ -165,6 +205,7 @@ pub enum LValueKind {
 
 // ---- Expressions ----
 
+#[derive(AstNode)]
 pub enum ExprKind {
     Id(Ident),
     Lit(LitKind),
@@ -176,71 +217,85 @@ pub enum ExprKind {
     Error(Error),
 }
 
+#[derive(AstNode)]
 pub struct Ident {
     pub node: Node,
     pub sym: Symbol,
 }
 
-pub enum GlobDeclValue {
-    Literal(LitKind),
-    Neg { node: Node, value: IntLit },
-}
-
+#[derive(AstNode)]
 pub enum LitKind {
+    NegInt(NegIntLit),
     Int(IntLit),
     Bool(BoolLit),
     Char(CharLit),
     Array(ArrayLitKind),
 }
 
+#[derive(AstNode)]
+pub struct NegIntLit {
+    pub node: Node,
+    pub value: IntLit,
+}
+
+#[derive(AstNode)]
 pub struct IntLit {
     pub node: Node,
     pub value: u64,
 }
 
+#[derive(AstNode)]
 pub struct BoolLit {
     pub node: Node,
     pub value: bool,
 }
 
+#[derive(AstNode)]
 pub struct CharLit {
     pub node: Node,
     pub value: char,
 }
 
+#[derive(AstNode)]
 pub enum ArrayLitKind {
     String(StringLit),
     Array(ArrayLit),
 }
 
+#[derive(AstNode)]
 pub struct StringLit {
     pub node: Node,
     pub value: Symbol,
 }
 
+#[derive(AstNode)]
 pub struct ArrayLit {
     pub node: Node,
     pub value: Vec<ExprKind>,
 }
 
+#[derive(AstNode)]
 pub struct ExprIndex {
     pub node: Node,
     pub array: Box<ExprKind>,
     pub index: Box<ExprKind>,
 }
 
+#[derive(AstNode)]
 pub struct LengthCall {
     pub node: Node,
     pub param: Box<ExprKind>,
 }
 
 // Operators
+#[derive(AstNode)]
 pub struct UnaryExpr {
     pub node: Node,
     pub op: UOp,
     pub operand: Box<ExprKind>,
 }
 
+#[derive(AstNode)]
 pub struct UOp {
     pub node: Node,
     pub kind: UOpKind,
@@ -251,6 +306,7 @@ pub enum UOpKind {
     Not,
 }
 
+#[derive(AstNode)]
 pub struct BinaryExpr {
     pub node: Node,
     pub op: BinOp,
@@ -258,6 +314,7 @@ pub struct BinaryExpr {
     pub rhs: Box<ExprKind>,
 }
 
+#[derive(AstNode)]
 pub struct BinOp {
     pub node: Node,
     pub kind: BinOpKind,
@@ -278,46 +335,4 @@ pub enum BinOpKind {
     Ge,
     LAnd,
     LOr,
-}
-
-impl ExprKind {
-    pub fn node(&self) -> Node {
-        match self {
-            ExprKind::Id(n) => n.node,
-            ExprKind::Lit(l) => l.node(),
-            ExprKind::Index(n) => n.node,
-            ExprKind::Call(n) => n.node,
-            ExprKind::Length(n) => n.node,
-            ExprKind::Unary(n) => n.node,
-            ExprKind::Binary(n) => n.node,
-            ExprKind::Error(e) => e.node,
-        }
-    }
-}
-
-impl LitKind {
-    pub fn node(&self) -> Node {
-        match self {
-            LitKind::Int(n) => n.node,
-            LitKind::Bool(n) => n.node,
-            LitKind::Char(n) => n.node,
-            LitKind::Array(ArrayLitKind::String(n)) => n.node,
-            LitKind::Array(ArrayLitKind::Array(n)) => n.node,
-        }
-    }
-}
-
-impl StmtKind {
-    pub fn node(&self) -> Node {
-        match self {
-            StmtKind::Assign(n) => n.node,
-            StmtKind::Decls(n) => n.node,
-            StmtKind::If(n) => n.node,
-            StmtKind::While(n) => n.node,
-            StmtKind::Return(n) => n.node,
-            StmtKind::Call(n) => n.node,
-            StmtKind::Block(n) => n.node,
-            StmtKind::Error(e) => e.node,
-        }
-    }
 }

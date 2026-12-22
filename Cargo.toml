@@ -34,6 +34,7 @@ etac_resolve		= { path = "compiler/etac_resolve" }
 etac_session 		= { path = "compiler/etac_session" }
 etac_lexer		= { path = "compiler/etac_lexer" }
 etac_parse		= { path = "compiler/etac_parse" }
+etac_macros		= { path = "compiler/etac_macros" }
 
 # debug / testing
 expect-test 	= "1.5.1"

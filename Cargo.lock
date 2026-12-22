@@ -92,6 +92,7 @@ name = "etac_ast"
 version = "0.1.0"
 dependencies = [
  "etac_intern",
+ "etac_macros",
  "etac_source",
  "paste",
 ]
@@ -120,6 +121,15 @@ dependencies = [
  "etac_intern",
  "etac_source",
  "logos",
+]
+
+[[package]]
+name = "etac_macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
