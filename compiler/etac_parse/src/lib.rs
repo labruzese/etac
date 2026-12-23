@@ -121,6 +121,10 @@ impl<'dcx> Parser<'dcx> {
         }
     }
 
+    /// Value of the current token
+    pub fn cur_stok(&self) -> &SpannedToken {
+        &self.toks.stoks[self.pos]
+    }
     /// Kind of the current token.
     pub fn cur(&self) -> Tk {
         self.toks.kinds[self.pos]
@@ -131,7 +135,7 @@ impl<'dcx> Parser<'dcx> {
     }
     /// Kind of the next N tokens; first token is the current one
     pub fn slice<const N: usize>(&self) -> &[Tk] {
-        &self.toks.kinds[self.pos..self.pos+N]
+        &self.toks.kinds[self.pos..self.pos + N]
     }
     /// Is the current token `k`?
     pub fn at(&self, k: Tk) -> bool {
@@ -170,9 +174,9 @@ impl<'dcx> Parser<'dcx> {
         Span { start: self.last_consumed, end: self.last_consumed }
     }
     /// Consume the current token, which must be `k`. Use `expect` if it might not be.
-    pub fn bump(&mut self, k: Tk) -> Span {
+    pub fn bump(&mut self, k: Tk) -> &SpannedToken {
         debug_assert!(self.at(k), "bump({k}) but the cursor is at {}", self.cur());
-        self.bump_any().span
+        self.bump_any()
     }
     /// Consume the current token, whatever it is. Doesn't move past `EOF`.
     pub fn bump_any(&mut self) -> &SpannedToken {
@@ -181,6 +185,7 @@ impl<'dcx> Parser<'dcx> {
             self.pos += 1;
             self.last_consumed = tk.span.end;
         }
+        self.take_lex_err().map(|d| d.finish(self.dcx));
         tk
     }
     /// Consume the current token if it's `k`. No error if it isn't.
@@ -217,9 +222,9 @@ impl<'dcx> Parser<'dcx> {
         self.last_err.is_some_and(|pos| pos == self.pos())
     }
     /// Take the lexer's diagnostic if the current token is a lex error.
-    fn lex_err(&mut self) -> Option<DiagBuilder> {
+    fn take_lex_err(&mut self) -> Option<DiagBuilder> {
         match self.toks.stoks[self.pos()].tok {
-            Token::Error(ref mut d) => Some(d.take().expect("only try and move lex error once")),
+            Token::Error(ref mut d) => d.take(),
             _ => None,
         }
     }
@@ -242,7 +247,7 @@ impl<'dcx> Parser<'dcx> {
         }
         self.log_err_here();
 
-        Some(self.lex_err().unwrap_or_else(|| {
+        Some(self.take_lex_err().unwrap_or_else(|| {
             build_err(
                 self.cur_span(),
                 format!("expected {what}, found {}", self.cur()),
@@ -412,7 +417,7 @@ impl<'dcx> Parser<'dcx> {
         }
 
         // unclosed
-        
+
         if !self.suppressed() {
             self.report(
                 build_err(
