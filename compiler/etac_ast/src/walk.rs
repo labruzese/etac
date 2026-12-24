@@ -2,12 +2,13 @@ use crate::{
     visit::{Visitor, VisitorMut},
     *,
 };
+use std::ops::ControlFlow;
 
 macro_rules! impl_walkable {
     ($t:ident, |$self:ident, $v:ident| $fn:tt) => {
         impl<'ast, V: Visitor<'ast>> Walkable<'ast, V> for $t {
             #[allow(unused_variables, unused_braces)]
-            fn walk(&'ast $self, $v: &mut V) -> V::Result {
+            fn walk(&'ast $self, $v: &mut V) -> ControlFlow<V::Break> {
                 #[allow(unused_imports)]
                 use crate::visit::Visitable;
                 #[allow(unused_variables)]
@@ -16,7 +17,7 @@ macro_rules! impl_walkable {
         }
         impl<V: VisitorMut> WalkableMut<V> for $t {
             #[allow(unused_variables, unused_braces)]
-            fn walk(&mut $self, $v: &mut V) -> V::Result {
+            fn walk(&mut $self, $v: &mut V) -> ControlFlow<V::Break> {
                 #[allow(unused_imports)]
                 use crate::visit::VisitableMut;
                 $fn
@@ -27,56 +28,56 @@ macro_rules! impl_walkable {
 
 pub trait Walkable<'ast, V: Visitor<'ast>> {
     /// Visit each of this node's children with `v`.
-    fn walk(&'ast self, v: &mut V) -> V::Result;
+    fn walk(&'ast self, v: &mut V) -> ControlFlow<V::Break>;
 }
 
 pub trait WalkableMut<V: VisitorMut> {
     /// Visit each of this node's children with `v`.
-    fn walk(&mut self, v: &mut V) -> V::Result;
+    fn walk(&mut self, v: &mut V) -> ControlFlow<V::Break>;
 }
 
-impl_walkable!(Node, |self, v| { Default::default() });
+impl_walkable!(Node, |self, v| { ControlFlow::Continue(()) });
 
 impl_walkable!(Ident, |self, v| { 
     let Ident { node, sym: _ } = self;
     node.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(NegIntLit, |self, v| {
     let NegIntLit{ node, value: _ } = self;
     node.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(IntLit, |self, v| { 
     let IntLit { node, value: _ } = self;
     node.visit(v)?;
-    Default::default() 
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(BoolLit, |self, v| { 
     let BoolLit { node, value: _ } = self;
     node.visit(v)?;
-    Default::default() 
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(CharLit, |self, v| { 
     let CharLit { node, value: _ } = self;
     node.visit(v)?;
-    Default::default() 
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(StringLit, |self, v| { 
     let StringLit { node, value: _ } = self;
     node.visit(v)?;
-    Default::default() 
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(Error, |self, v| { 
     let Error { node } = self;
     node.visit(v)?;
-    Default::default() 
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(Program, |self, v| {
@@ -88,7 +89,7 @@ impl_walkable!(Program, |self, v| {
     for definition in definitions {
         definition.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(Interface, |self, v| {
@@ -97,14 +98,14 @@ impl_walkable!(Interface, |self, v| {
     for item in items {
         item.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(Use, |self, v| {
     let Use { node, interface } = self;
     node.visit(v)?;
     interface.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(DefinitionKind, |self, v| {
@@ -132,7 +133,7 @@ impl_walkable!(MethodDecl, |self, v| {
     for ret_type in ret_types {
         ret_type.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(Method, |self, v| {
@@ -140,7 +141,7 @@ impl_walkable!(Method, |self, v| {
     node.visit(v)?;
     decl.visit(v)?;
     body.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(MethodBodyKind, |self, v| {
@@ -158,7 +159,7 @@ impl_walkable! {GlobDecl, |self, v| {
     if let Some(s) = val {
         s.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 }}
 
 impl_walkable!(StmtKind, |self, v| {
@@ -183,7 +184,7 @@ impl_walkable!(AssignStmt, |self, v| {
     for target in targets {
         target.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable! {MultiDeclStmt, |self, v| {
@@ -192,7 +193,7 @@ impl_walkable! {MultiDeclStmt, |self, v| {
     for decl in decls {
         decl.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 }}
 
 impl_walkable!(Decl, |self, v| {
@@ -200,7 +201,7 @@ impl_walkable!(Decl, |self, v| {
     node.visit(v)?;
     typ.visit(v)?;
     id.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(IfStmt, |self, v| {
@@ -211,7 +212,7 @@ impl_walkable!(IfStmt, |self, v| {
     if let Some(eb) = else_branch {
         eb.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(WhileStmt, |self, v| {
@@ -219,7 +220,7 @@ impl_walkable!(WhileStmt, |self, v| {
     node.visit(v)?;
     cond.visit(v)?;
     body.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(ReturnStmt, |self, v| {
@@ -228,7 +229,7 @@ impl_walkable!(ReturnStmt, |self, v| {
     for value in values {
         value.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(ProcCall, |self, v| {
@@ -238,7 +239,7 @@ impl_walkable!(ProcCall, |self, v| {
     for arg in args {
         arg.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(Block, |self, v| {
@@ -247,13 +248,13 @@ impl_walkable!(Block, |self, v| {
     for stmt in stmts {
         stmt.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(TypeKind, |self, v| {
     match self {
         TypeKind::Array(arr_type) => arr_type.visit(v),
-        TypeKind::Int(_span) | TypeKind::Bool(_span) => Default::default(),
+        TypeKind::Int(node) | TypeKind::Bool(node) => node.visit(v),
         TypeKind::Error(error) => error.visit(v),
     }
 });
@@ -265,14 +266,14 @@ impl_walkable!(ArrType, |self, v| {
         s.visit(v)?;
     }
     of.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable! {TargetKind, |self, v| {
     match self {
         TargetKind::LValue(lvalue_kind) => lvalue_kind.visit(v),
         TargetKind::Decl(decl)          => decl.visit(v),
-        TargetKind::Discard(_span)      => Default::default(),
+        TargetKind::Discard(node)       => node.visit(v),
         TargetKind::Error(error)        => error.visit(v),
     }
 }}
@@ -321,7 +322,7 @@ impl_walkable!(ArrayLit, |self, v| {
     for item in value {
         item.visit(v)?;
     }
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(ExprIndex, |self, v| {
@@ -329,14 +330,14 @@ impl_walkable!(ExprIndex, |self, v| {
     node.visit(v)?;
     array.visit(v)?;
     index.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(LengthCall, |self, v| {
     let LengthCall { node, param } = self;
     node.visit(v)?;
     param.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(UnaryExpr, |self, v| {
@@ -344,13 +345,13 @@ impl_walkable!(UnaryExpr, |self, v| {
     node.visit(v)?;
     op.visit(v)?;
     operand.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(UOp, |self, v| {
     let UOp { node, kind: _ } = self;
     node.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(BinaryExpr, |self, v| {
@@ -359,11 +360,11 @@ impl_walkable!(BinaryExpr, |self, v| {
     lhs.visit(v)?;
     op.visit(v)?;
     rhs.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });
 
 impl_walkable!(BinOp, |self, v| {
     let BinOp { node, kind: _ } = self;
     node.visit(v)?;
-    Default::default()
+    ControlFlow::Continue(())
 });

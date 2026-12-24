@@ -1,4 +1,3 @@
-#![feature(try_trait_v2)]
 extern crate self as etac_ast;
 
 use etac_intern::Symbol;
