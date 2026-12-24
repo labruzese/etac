@@ -1,7 +1,12 @@
-use std::{collections::HashMap, ffi::OsStr, io::IsTerminal, ops::Range};
+use std::{
+    collections::HashMap,
+    ffi::OsStr,
+    io::{IsTerminal, Write},
+    ops::Range,
+};
 
 use crate::{Diag, DiagCtx, Level};
-use ariadne::{Config, Report, ReportKind};
+use ariadne::{Config, IndexType, Report, ReportKind};
 use etac_source::{FileId, SourceMap};
 
 fn make_report(
@@ -15,12 +20,22 @@ fn make_report(
         Level::Warning => ReportKind::Warning,
     };
 
-    let span = diag.span.unwrap_or_default();
-    let (file_id, span) = source_map.localize_span(span);
-    let span = span.start as usize..span.end as usize;
+    let localize = |span| {
+        let (file_id, span) = source_map.localize_span(span);
+        (file_id, span.start as usize..span.end as usize)
+    };
 
-    let mut report = Report::build(kind, (file_id, span.clone()))
-        .with_config(Config::new().with_color(color).with_compact(compact))
+    // ariadne wants a span for every report, but never looks up the one of a report without labels. there might not be
+    // any file to point at, so don't localize a made up one
+    let at = diag.span.map_or((0, 0..0), localize);
+
+    let mut report = Report::build(kind, at.clone())
+        .with_config(
+            Config::new()
+                .with_color(color)
+                .with_compact(compact)
+                .with_index_type(IndexType::Byte), // spans are in bytes
+        )
         .with_message(&diag.message);
 
     for note in &diag.notes {
@@ -29,7 +44,7 @@ fn make_report(
 
     // a diagnostic with a span always points at it, even without any text to show there
     if diag.span.is_some() {
-        let mut label = ariadne::Label::new((file_id, span)).with_color(ariadne::Color::Red);
+        let mut label = ariadne::Label::new(at).with_color(ariadne::Color::Red);
         if let Some(message) = &diag.primary_label {
             label = label.with_message(message);
         }
@@ -37,10 +52,8 @@ fn make_report(
     }
 
     for label in &diag.secondary_labels {
-        let (file_id, span) = source_map.localize_span(label.span);
-        let span = span.start as usize..span.end as usize;
         report = report.with_label(
-            ariadne::Label::new((file_id, span))
+            ariadne::Label::new(localize(label.span))
                 .with_message(&label.message)
                 .with_color(ariadne::Color::Yellow),
         );
@@ -86,17 +99,20 @@ impl<'sm> ariadne::Cache<FileId> for DiagCache<'sm> {
 }
 
 impl DiagCtx {
-    /// Write out every diagnostic, in source order.
-    pub fn emit(&mut self, source_map: &SourceMap) {
-        self.emit_with_options(source_map, stderr_wants_color(), false)
+    /// Write out every diagnostic, in source order. Returns whether any of them were errors.
+    ///
+    /// Takes `self` so that nothing can be reported after, or written twice.
+    pub fn emit(self, source_map: &SourceMap, out: &mut dyn Write) -> bool {
+        self.emit_with_options(source_map, out, stderr_wants_color(), false)
     }
-    pub fn emit_with_options(&mut self, source_map: &SourceMap, color: bool, compact: bool) {
+    pub fn emit_with_options(self, source_map: &SourceMap, out: &mut dyn Write, color: bool, compact: bool) -> bool {
+        let has_errors = self.has_errors();
         let mut cache = DiagCache::new(source_map);
-        let mut writer = self.writer.lock().unwrap();
-        let mut diagnostics: Vec<&Diag> = self.diagnostics.iter().collect();
+        let mut diagnostics = self.diagnostics.into_inner().unwrap();
         diagnostics.sort_by_key(|d| d.span.map(|s| s.start));
-        for diag in diagnostics {
-            let _ = make_report(source_map, diag, color, compact).write(&mut cache, &mut *writer);
+        for diag in &diagnostics {
+            let _ = make_report(source_map, diag, color, compact).write(&mut cache, &mut *out);
         }
+        has_errors
     }
 }

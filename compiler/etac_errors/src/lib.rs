@@ -2,14 +2,17 @@
 
 mod display;
 
-use elsa::sync::FrozenVec;
-use std::sync::{Mutex, atomic::AtomicUsize};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use etac_source::Span;
 
+/// Collects diagnostics, which are all written out at once by [`emit`](DiagCtx::emit).
+#[derive(Default)]
 pub struct DiagCtx {
-    diagnostics: FrozenVec<Box<Diag>>,
-    writer: std::sync::Mutex<Box<dyn std::io::Write>>,
+    diagnostics: Mutex<Vec<Diag>>,
     errc: AtomicUsize,
     warnc: AtomicUsize,
 }
@@ -44,13 +47,13 @@ pub enum Level {
 }
 
 impl DiagCtx {
-    pub fn new(writer: Box<dyn std::io::Write + Send>) -> Self {
-        Self {
-            diagnostics: FrozenVec::new(),
-            writer: Mutex::new(writer),
-            errc: 0.into(),
-            warnc: 0.into(),
-        }
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Has an error been reported so far?
+    pub fn has_errors(&self) -> bool {
+        self.errc.load(Ordering::Relaxed) > 0
     }
 }
 
@@ -86,11 +89,11 @@ impl DiagBuilder {
 
     pub fn finish<'dcx>(self, into: &'dcx DiagCtx) {
         match self.diagnostic.level {
-            Level::Error => into.errc.fetch_add(1, std::sync::atomic::Ordering::Release),
-            Level::Warning => into.warnc.fetch_add(1, std::sync::atomic::Ordering::Release),
+            Level::Error => into.errc.fetch_add(1, Ordering::Relaxed),
+            Level::Warning => into.warnc.fetch_add(1, Ordering::Relaxed),
         };
 
-        into.diagnostics.push(self.diagnostic)
+        into.diagnostics.lock().unwrap().push(*self.diagnostic)
     }
 
     pub fn set_level(&mut self, level: Level) {

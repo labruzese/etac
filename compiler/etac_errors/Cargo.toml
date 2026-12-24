@@ -7,7 +7,6 @@ authors.workspace = true
 [dependencies]
 etac_source.workspace = true
 ariadne.workspace    = true
-elsa.workspace	     = true
 
 [lints]
 workspace = true
