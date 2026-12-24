@@ -86,14 +86,17 @@ impl<'sm> ariadne::Cache<FileId> for DiagCache<'sm> {
 }
 
 impl DiagCtx {
+    /// Write out every diagnostic, in source order.
     pub fn emit(&mut self, source_map: &SourceMap) {
         self.emit_with_options(source_map, stderr_wants_color(), false)
     }
     pub fn emit_with_options(&mut self, source_map: &SourceMap, color: bool, compact: bool) {
         let mut cache = DiagCache::new(source_map);
         let mut writer = self.writer.lock().unwrap();
-        for diag in self.diagnostics.into_iter() {
-            let _ = make_report(source_map, &diag, color, compact).write(&mut cache, &mut *writer);
+        let mut diagnostics: Vec<&Diag> = self.diagnostics.iter().collect();
+        diagnostics.sort_by_key(|d| d.span.map(|s| s.start));
+        for diag in diagnostics {
+            let _ = make_report(source_map, diag, color, compact).write(&mut cache, &mut *writer);
         }
     }
 }

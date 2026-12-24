@@ -1,4 +1,4 @@
-use etac_errors::{DiagBuilder, build_err};
+use etac_errors::{DiagBuilder, DiagCtx, build_err};
 use etac_intern::{Interner, Symbol};
 use etac_source::Span;
 use logos::Logos;
@@ -24,7 +24,8 @@ impl<'i> Lexer<'i> {
         Self { offset, interner }
     }
 
-    pub fn lex(self, source: &str) -> Lexed {
+    /// Errors are reported to `dcx` here, and leave a `Token::Error` in their place.
+    pub fn lex(self, source: &str, dcx: &DiagCtx) -> Lexed {
         let eof_loc = self.offset + u32::try_from(source.len()).unwrap();
         let eof_span = Span { start: eof_loc, end: eof_loc };
         let mut llexer = logos::Lexer::<Token>::with_extras(source, self);
@@ -34,7 +35,10 @@ impl<'i> Lexer<'i> {
             let span = normalize_span(llexer.extras.offset, llexer.span());
             let tok = match ltok {
                 Ok(tok) => tok,
-                Err(d) => Token::Error(Some(d)),
+                Err(d) => {
+                    d.finish(dcx);
+                    Token::Error
+                }
             };
             kbuf.push(tok.kind());
             tbuf.push(SpannedToken { tok, span });
@@ -97,20 +101,21 @@ pub enum TokenKind {
     Identifier,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct SpannedToken {
     pub tok: Token,
     pub span: Span,
 }
 
-#[derive(Logos, Clone)]
+#[derive(Logos, Clone, Copy)]
 #[logos(skip(r"[ \t\n\f\r]+"))]
 #[logos(skip(r"//[^\n]*", allow_greedy = true))]
 #[logos(extras = Lexer<'s>)]
 #[logos(error(DiagBuilder, ukn_tok_cb))]
 pub enum Token {
     EOF,
-    Error(Option<DiagBuilder>),
+    /// Something that isn't a token.
+    Error,
     #[token("use")]
     KwUse,
     #[token("length")]

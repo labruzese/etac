@@ -102,7 +102,7 @@ impl Token {
     pub fn kind(&self) -> TokenKind {
         match self {
             Token::EOF => TokenKind::EOF,
-            Token::Error(_) => TokenKind::Error,
+            Token::Error => TokenKind::Error,
             Token::KwUse => TokenKind::KwUse,
             Token::KwLength => TokenKind::KwLength,
             Token::KwWhile => TokenKind::KwWhile,
@@ -167,7 +167,7 @@ impl<R: etac_intern::Resolver> fmt::Display for TokenDisplay<R> {
             Token::Identifier(v) => return write!(f, "Identifier({})", self.res.resolve(&v).escape_default()),
 
             Token::EOF => "EOF",
-            Token::Error(_) => "Error",
+            Token::Error => "Error",
             Token::KwUse => "KwUse",
             Token::KwLength => "KwLength",
             Token::KwWhile => "KwWhile",
