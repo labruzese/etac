@@ -107,6 +107,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "etac_grammar"
+version = "0.1.0"
+dependencies = [
+ "etac_ast",
+ "etac_errors",
+ "etac_lexer",
+ "etac_parse",
+ "etac_source",
+]
+
+[[package]]
 name = "etac_intern"
 version = "0.1.0"
 dependencies = [
