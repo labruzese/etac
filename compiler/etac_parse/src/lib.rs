@@ -1,11 +1,17 @@
 #![feature(const_trait_impl, const_convert)]
 
-use etac_errors::{DiagBuilder, DiagCtx, build_err};
-use etac_lexer::{Lexed, SpannedToken, Token, TokenKind as Tk};
+use etac_ast::Node;
+use etac_errors::DiagCtx;
+use etac_lexer::{Lexed, SpannedToken, TokenKind as Tk};
 use etac_source::Span;
-use std::fmt;
+use std::{
+    fmt,
+    sync::atomic::{AtomicU32, Ordering},
+};
 
-pub mod grammar;
+mod report;
+
+pub use report::{Expected, PResult, Reported, SyntaxErr};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TokenSet(u64);
@@ -35,7 +41,7 @@ impl TokenSet {
 }
 impl fmt::Display for TokenSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // EOF is in a lot of follow sets and never helps a reader.
+        // EOF is in a lot of follow sets and isn't helpful.
         let named: Vec<_> = self.iter().filter(|k| *k != Tk::EOF && *k != Tk::Error).collect();
         match named.as_slice() {
             [] => f.write_str("nothing"),
@@ -57,36 +63,6 @@ const impl<const N: usize> From<[Tk; N]> for TokenSet {
     }
 }
 
-#[derive(Clone, Copy)]
-pub enum Expected {
-    Tok(Tk),
-    Set(TokenSet),
-    Expr,
-    Type,
-    Stmt,
-    Definition,
-    InterfaceItem,
-    Ident,
-    Param,
-    GlobalInit,
-}
-impl fmt::Display for Expected {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Expected::Tok(k) => write!(f, "{k}"),
-            Expected::Set(s) => write!(f, "{s}"),
-            Expected::Expr => f.write_str("an expression"),
-            Expected::Type => f.write_str("a type"),
-            Expected::Stmt => f.write_str("a statement"),
-            Expected::Definition => f.write_str("a method or global definition"),
-            Expected::InterfaceItem => f.write_str("a method declaration"),
-            Expected::Ident => f.write_str("an identifier"),
-            Expected::Param => f.write_str("a parameter"),
-            Expected::GlobalInit => f.write_str("a literal"),
-        }
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ListType {
     Any,
@@ -101,22 +77,21 @@ pub struct Parser<'dcx> {
     toks: Lexed,
     pos: usize,
     last_consumed: u32,
-    last_err: Option<usize>,
+    /// Set by an error and cleared once the grammar consumes a token. Errors about the cursor are silent until then.
+    recovering: bool,
     recovery: TokenSet,
-    next_node: u32,
     dcx: &'dcx DiagCtx,
 }
 
 impl<'dcx> Parser<'dcx> {
-    pub fn new(offset: u32, dcx: &'dcx DiagCtx, toks: Lexed) -> Self {
+    pub fn new(dcx: &'dcx DiagCtx, toks: Lexed) -> Self {
         let last_consumed = toks.stoks.first().map_or(0, |spanned_tok| spanned_tok.span.start);
         Self {
             toks,
             pos: 0,
             last_consumed,
-            last_err: None,
+            recovering: false,
             recovery: TokenSet::EMPTY,
-            next_node: offset,
             dcx,
         }
     }
@@ -174,18 +149,25 @@ impl<'dcx> Parser<'dcx> {
         Span { start: self.last_consumed, end: self.last_consumed }
     }
     /// Consume the current token, which must be `k`. Use `expect` if it might not be.
-    pub fn bump(&mut self, k: Tk) -> &SpannedToken {
+    ///
+    /// The grammar is making progress again, so this ends recovery.
+    pub fn bump(&mut self, k: Tk) -> SpannedToken {
         debug_assert!(self.at(k), "bump({k}) but the cursor is at {}", self.cur());
-        self.bump_any()
+        self.recovering = false;
+        self.advance()
     }
-    /// Consume the current token, whatever it is. Doesn't move past `EOF`.
-    pub fn bump_any(&mut self) -> &SpannedToken {
-        let tk = &self.toks.stoks[self.pos()];
+    /// Throw away the current token, whatever it is. Doesn't move past `EOF`, and doesn't end recovery.
+    pub fn skip_tok(&mut self) {
+        // the lexer reported this one, so whatever is wrong after it is likely the same problem
+        self.recovering |= self.at(Tk::Error);
+        self.advance();
+    }
+    fn advance(&mut self) -> SpannedToken {
+        let tk = self.toks.stoks[self.pos];
         if self.has_tokens() {
             self.pos += 1;
             self.last_consumed = tk.span.end;
         }
-        self.take_lex_err().map(|d| d.finish(self.dcx));
         tk
     }
     /// Consume the current token if it's `k`. No error if it isn't.
@@ -217,49 +199,6 @@ impl<'dcx> Parser<'dcx> {
         self.recovery = saved;
     }
 
-    /// Has an error already been raised at this token?
-    fn suppressed(&self) -> bool {
-        self.last_err.is_some_and(|pos| pos == self.pos())
-    }
-    /// Take the lexer's diagnostic if the current token is a lex error.
-    fn take_lex_err(&mut self) -> Option<DiagBuilder> {
-        match self.toks.stoks[self.pos()].tok {
-            Token::Error(ref mut d) => d.take(),
-            _ => None,
-        }
-    }
-    /// Mark the current token as errored without emitting anything. `err_expected` returns `None`
-    /// until the cursor moves.
-    pub fn log_err_here(&mut self) {
-        self.last_err = Some(self.pos());
-    }
-
-    /// Emit `d` and mark the current token as errored. Doesn't check for suppression.
-    pub fn report(&mut self, d: DiagBuilder) {
-        self.last_err = Some(self.pos());
-        d.finish(self.dcx);
-    }
-    /// Build an "expected `what`" error at the current token, or the lexer's error if it has one.
-    /// `None` if this token already errored. Doesn't emit or move, pass the result to `report`.
-    pub fn err_expected(&mut self, what: Expected) -> Option<DiagBuilder> {
-        if self.suppressed() {
-            return None;
-        }
-        self.log_err_here();
-
-        Some(self.take_lex_err().unwrap_or_else(|| {
-            build_err(
-                self.cur_span(),
-                format!("expected {what}, found {}", self.cur()),
-                format!("expected {what}"),
-            )
-        }))
-    }
-    /// Where diagnostics are emitted.
-    pub fn dcx(&self) -> &'dcx DiagCtx {
-        self.dcx
-    }
-
     /// Skip to the next token in `stop`, stepping over balanced delimiters. Also stops at an
     /// unmatched closer or `EOF`. Returns the skipped span.
     pub fn skip_until(&mut self, stop: TokenSet) -> Span {
@@ -272,7 +211,7 @@ impl<'dcx> Parser<'dcx> {
                 Tk::RParen | Tk::RBracket | Tk::BlockClose if depth == 0 => break,
                 _ => {}
             }
-            self.bump_any();
+            self.skip_tok();
         }
         self.finish(m)
     }
@@ -280,40 +219,29 @@ impl<'dcx> Parser<'dcx> {
     /// Report that `what` was expected, then skip to `stop` or the recovery set. The returned error
     /// node covers the skipped tokens.
     pub fn err_and_recover(&mut self, what: Expected, stop: TokenSet) -> etac_ast::Error {
-        if let Some(d) = self.err_expected(what) {
-            self.report(d);
-        }
-        let id = self.next_node;
-        self.next_node += 1;
-        etac_ast::Error {
-            node: etac_ast::Node { nid: id, span: self.skip_until(stop.union(self.recovery)) },
-        }
+        let reported = self.expected(what).emit(self);
+        let skipped = self.skip_until(stop.union(self.recovery));
+        self.error_node(skipped, reported)
+    }
+    /// A node for code that couldn't be parsed.
+    pub fn error_node(&self, span: Span, _: Reported) -> etac_ast::Error {
+        etac_ast::Error { node: node(span) }
     }
 
     /// Consume `k` or report it missing. If `k` is one token ahead, drops the token in the
     /// way (unless it's in the recovery set) and consumes `k`, but still returns `Err`.
-    pub fn expect(&mut self, k: Tk) -> Result<(), ()> {
-        self.eat(k).ok_or_else(|| {
-            match (
-                self.err_expected(Expected::Tok(k)),
-                self.lookahead_at::<1>(k) && !self.at_any(self.recovery),
-            ) {
-                // diagnostic for expectation failure, attach help
-                (Some(d), true) => {
-                    self.report(d.add_note("try deleting this token"));
-                    self.bump_any();
-                    self.bump(k);
-                }
-                // cascade prevented, no diagnostic to attach help to
-                (None, true) => {
-                    (/* maybe add a help message here */);
-                    self.bump_any();
-                    self.bump(k);
-                }
-                (Some(d), false) => self.report(d),
-                (None, false) => (),
-            }
-        })
+    pub fn expect(&mut self, k: Tk) -> PResult<()> {
+        if self.eat(k) {
+            return Ok(());
+        }
+        let err = self.expected(Expected::Tok(k));
+        if self.lookahead_at::<1>(k) && !self.at_any(self.recovery) {
+            let reported = err.note("try deleting this token").emit(self);
+            self.skip_tok();
+            self.bump(k);
+            return Err(reported);
+        }
+        Err(err.emit(self))
     }
 
     /// Parse a list of elements separated by `sep`, up to but not including `close`.
@@ -359,9 +287,7 @@ impl<'dcx> Parser<'dcx> {
                 if !begin_elem && at_close(self) {
                     match shape {
                         ListType::Any | ListType::NonEmpty => {
-                            if let Some(d) = self.err_expected(what) {
-                                self.report(d);
-                            }
+                            self.missing(what).emit(self);
                         }
                         ListType::Trailing => (),
                     }
@@ -376,10 +302,13 @@ impl<'dcx> Parser<'dcx> {
 
             // another element with no seperator
             if self.at_any(elem_first_set) {
-                if let Some(d) = self.err_expected(Expected::Tok(sep)) {
-                    self.report(d);
-                }
+                self.expected(Expected::Tok(sep)).emit(self);
                 continue;
+            }
+
+            // this token belongs to an enclosing rule, which knows better what's missing
+            if self.at_any(self.recovery) {
+                break;
             }
 
             // something else
@@ -401,33 +330,38 @@ impl<'dcx> Parser<'dcx> {
             return true;
         }
 
+        // built before skipping, a lex error in the junk is no reason to hide this
+        let unclosed = self
+            .syntax_err(
+                open,
+                format!("unclosed {construct_name}"),
+                format!("this {construct_name} is never closed"),
+            )
+            .note(format!("expected {close} to close it"));
+
         // look for closer.
         let junk = self.skip_until(TokenSet::of(close).union(self.recovery));
 
         if self.at(close) {
-            if junk.end > junk.start && !self.suppressed() {
-                self.report(build_err(
-                    junk,
-                    format!("unexpected tokens in this {construct_name}"),
-                    format!("expected {close} here"),
-                ));
-            }
+            self.syntax_err(
+                junk,
+                format!("unexpected tokens in this {construct_name}"),
+                format!("expected {close} here"),
+            )
+            .emit(self);
             self.bump(close);
             return true;
         }
 
-        // unclosed
-
-        if !self.suppressed() {
-            self.report(
-                build_err(
-                    open,
-                    format!("unclosed {construct_name}"),
-                    format!("this {construct_name} is never closed"),
-                )
-                .add_note(format!("expected {close} to close it")),
-            );
-        }
+        unclosed.emit(self);
         false
     }
+}
+
+/// Assigns ids to nodes. This is not associated with any parser, since in an entire compilation we want each node to
+/// have its own id. Every node must get its id from here.
+pub fn node(span: Span) -> Node {
+    static LAST_NID: AtomicU32 = AtomicU32::new(0);
+    let nid = LAST_NID.fetch_add(1, Ordering::Relaxed) + 1;
+    Node { nid, span }
 }
