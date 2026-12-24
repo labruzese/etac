@@ -1,5 +1,5 @@
 use etac_errors::{DiagBuilder, build_err_global};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub struct ResolveContext {
     source_root: PathBuf,
@@ -24,20 +24,12 @@ impl ResolveContext {
     }
 
     pub fn canonicalize_source<'dcx>(&self, path_str: &str) -> PathBuf {
-        let path = Path::new(path_str);
-        if !path.is_absolute() {
-            path.join(&self.source_root)
-        } else {
-            PathBuf::from(path)
-        }
+        // an absolute path replaces the root
+        self.source_root.join(path_str)
     }
 
     pub fn canonicalize_lib<'dcx>(&self, path_str: &str) -> PathBuf {
-        let path = Path::new(path_str);
-        if !path.is_absolute() {
-            path.join(&self.lib_root)
-        } else {
-            PathBuf::from(path)
-        }
+        // an absolute path replaces the root
+        self.lib_root.join(path_str)
     }
 }
