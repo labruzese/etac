@@ -1,13 +1,10 @@
 #![feature(const_trait_impl, const_convert)]
 
-use etac_ast::Node;
+use etac_ast::{Node, NodeIdGen};
 use etac_errors::DiagCtx;
 use etac_lexer::{Lexed, SpannedToken, TokenKind as Tk};
 use etac_source::Span;
-use std::{
-    fmt,
-    sync::atomic::{AtomicU32, Ordering},
-};
+use std::fmt;
 
 mod report;
 
@@ -73,18 +70,19 @@ pub enum ListType {
 #[derive(Clone, Copy)]
 pub struct Marker(u32);
 
-pub struct Parser<'dcx> {
+pub struct Parser<'s> {
     toks: Lexed,
     pos: usize,
     last_consumed: u32,
     /// Set by an error and cleared once the grammar consumes a token. Errors about the cursor are silent until then.
     recovering: bool,
     recovery: TokenSet,
-    dcx: &'dcx DiagCtx,
+    node_ids: &'s NodeIdGen,
+    dcx: &'s DiagCtx,
 }
 
-impl<'dcx> Parser<'dcx> {
-    pub fn new(dcx: &'dcx DiagCtx, toks: Lexed) -> Self {
+impl<'s> Parser<'s> {
+    pub fn new(dcx: &'s DiagCtx, node_ids: &'s NodeIdGen, toks: Lexed) -> Self {
         let last_consumed = toks.stoks.first().map_or(0, |spanned_tok| spanned_tok.span.start);
         Self {
             toks,
@@ -92,6 +90,7 @@ impl<'dcx> Parser<'dcx> {
             last_consumed,
             recovering: false,
             recovery: TokenSet::EMPTY,
+            node_ids,
             dcx,
         }
     }
@@ -223,9 +222,13 @@ impl<'dcx> Parser<'dcx> {
         let skipped = self.skip_until(stop.union(self.recovery));
         self.error_node(skipped, reported)
     }
+    /// A new node covering `span`.
+    pub fn node(&self, span: Span) -> Node {
+        Node { nid: self.node_ids.fresh(), span }
+    }
     /// A node for code that couldn't be parsed.
     pub fn error_node(&self, span: Span, _: Reported) -> etac_ast::Error {
-        etac_ast::Error { node: node(span) }
+        etac_ast::Error { node: self.node(span) }
     }
 
     /// Consume `k` or report it missing. If `k` is one token ahead, drops the token in the
@@ -356,12 +359,4 @@ impl<'dcx> Parser<'dcx> {
         unclosed.emit(self);
         false
     }
-}
-
-/// Assigns ids to nodes. This is not associated with any parser, since in an entire compilation we want each node to
-/// have its own id. Every node must get its id from here.
-pub fn node(span: Span) -> Node {
-    static LAST_NID: AtomicU32 = AtomicU32::new(0);
-    let nid = LAST_NID.fetch_add(1, Ordering::Relaxed) + 1;
-    Node { nid, span }
 }

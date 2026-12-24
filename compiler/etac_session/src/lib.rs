@@ -1,3 +1,4 @@
+use etac_ast::NodeIdGen;
 use etac_intern::{Interner, ResolverImpl};
 use etac_source::SourceMap;
 
@@ -19,6 +20,7 @@ pub struct Session<S: State = Parse> {
 
 pub struct Parse {
     interner: Interner,
+    node_ids: NodeIdGen,
 }
 
 pub struct Typck {
@@ -31,6 +33,7 @@ impl Default for Session<Parse> {
             source_map: SourceMap::new(),
             state: Parse {
                 interner: Interner::new(),
+                node_ids: NodeIdGen::default(),
             },
         }
     }
@@ -45,6 +48,9 @@ impl<S: State> Session<S> {
 impl Session<Parse> {
     pub fn interner(&self) -> &Interner {
         &self.state.interner
+    }
+    pub fn node_ids(&self) -> &NodeIdGen {
+        &self.state.node_ids
     }
 
     pub fn into_typck(self) -> Session<Typck> {

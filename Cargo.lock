@@ -164,6 +164,7 @@ dependencies = [
 name = "etac_session"
 version = "0.1.0"
 dependencies = [
+ "etac_ast",
  "etac_intern",
  "etac_source",
 ]

@@ -5,6 +5,7 @@ edition.workspace = true
 authors.workspace = true
 
 [dependencies]
+etac_ast.workspace 	     = true
 etac_source.workspace 	     = true
 etac_intern.workspace 	     = true
 

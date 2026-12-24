@@ -4,7 +4,7 @@
 use etac_ast::*;
 use etac_errors::build_err;
 use etac_lexer::{SpannedToken, Token, TokenKind as Tk};
-use etac_parse::{Expected, ListType, PResult, Parser, TokenSet, node};
+use etac_parse::{Expected, ListType, PResult, Parser, TokenSet};
 use etac_source::Span;
 
 // ------------------ SETS ------------------ //
@@ -171,7 +171,7 @@ pub fn program(p: &mut Parser) -> Program {
     }
 
     Program {
-        node: node(p.finish(m)),
+        node: p.node(p.finish(m)),
         uses: uses.into(),
         definitions: definitions.into(),
     }
@@ -199,7 +199,7 @@ pub fn interface(p: &mut Parser) -> Interface {
         ));
     }
 
-    Interface { node: node(p.finish(m)), items: items.into() }
+    Interface { node: p.node(p.finish(m)), items: items.into() }
 }
 
 /// ```text
@@ -235,7 +235,7 @@ fn use_stmt(p: &mut Parser) -> PResult<Use> {
     }
     let interface = ident_at(p);
     p.eat(Tk::SemiColon);
-    Ok(Use { node: node(p.finish(m)), interface })
+    Ok(Use { node: p.node(p.finish(m)), interface })
 }
 
 /// ```text
@@ -343,7 +343,7 @@ fn method(p: &mut Parser) -> Method {
         }
     };
 
-    Method { node: node(p.finish(m)), decl, body }
+    Method { node: p.node(p.finish(m)), decl, body }
 }
 
 /// ```text
@@ -391,7 +391,7 @@ fn method_decl(p: &mut Parser) -> MethodDecl {
     };
 
     MethodDecl {
-        node: node(p.finish(m)),
+        node: p.node(p.finish(m)),
         id,
         params: params.into(),
         ret_types: ret_types.into(),
@@ -414,7 +414,7 @@ fn glob_decl(p: &mut Parser) -> GlobDecl {
     };
     p.eat(Tk::SemiColon);
 
-    GlobDecl { node: node(p.finish(m)), id, typ, val }
+    GlobDecl { node: p.node(p.finish(m)), id, typ, val }
 }
 
 /// ```text
@@ -464,12 +464,12 @@ fn glob_init(p: &mut Parser, typ: &TypeKind) -> PResult<LitKind> {
         Tk::BoolLiteral => {
             let SpannedToken { span, tok } = p.bump(Tk::BoolLiteral);
             let Token::BoolLiteral(value) = tok else { unreachable!() };
-            Ok(LitKind::Bool(BoolLit { node: node(span), value }))
+            Ok(LitKind::Bool(BoolLit { node: p.node(span), value }))
         }
         Tk::CharLiteral => {
             let SpannedToken { span, tok } = p.bump(Tk::CharLiteral);
             let Token::CharLiteral(value) = tok else { unreachable!() };
-            Ok(LitKind::Char(CharLit { node: node(span), value }))
+            Ok(LitKind::Char(CharLit { node: p.node(span), value }))
         }
         _ => {
             let what = match typ {
@@ -730,7 +730,7 @@ fn int_lit(p: &mut Parser) -> PResult<LitKind> {
     let span = p.finish(m);
 
     if neg {
-        return Ok(LitKind::NegInt(NegIntLit { node: node(span), value }));
+        return Ok(LitKind::NegInt(NegIntLit { node: p.node(span), value }));
     }
 
     // lexer accepts MAX_INT + 1, reject here
@@ -745,7 +745,7 @@ fn int_lit(p: &mut Parser) -> PResult<LitKind> {
         ));
     }
 
-    Ok(LitKind::Int(IntLit { node: node(span), value }))
+    Ok(LitKind::Int(IntLit { node: p.node(span), value }))
 }
 
 /// ```text
