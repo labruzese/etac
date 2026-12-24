@@ -11,7 +11,8 @@ impl ResolveContext {
         Self { source_root, lib_root }
     }
 
-    pub fn read_source<'dcx>(&self, path_str: &str) -> Result<Box<str>, DiagBuilder> {
+    /// The canonical path of a source file, and its text.
+    pub fn read_source(&self, path_str: &str) -> Result<(PathBuf, Box<str>), DiagBuilder> {
         let path = self.canonicalize_source(path_str);
 
         let real_path = std::fs::canonicalize(path)
@@ -20,7 +21,7 @@ impl ResolveContext {
         let source_string = std::fs::read_to_string(&real_path)
             .map_err(|io| build_err_global(format!("can not read source `{path_str}`: {}", io.to_string())))?;
 
-        Ok(source_string.into_boxed_str())
+        Ok((real_path, source_string.into_boxed_str()))
     }
 
     pub fn canonicalize_source<'dcx>(&self, path_str: &str) -> PathBuf {

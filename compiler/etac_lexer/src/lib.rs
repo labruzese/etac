@@ -1,6 +1,6 @@
 use etac_errors::{DiagBuilder, DiagCtx, build_err};
 use etac_intern::{Interner, Symbol};
-use etac_source::Span;
+use etac_source::{SourceFile, Span};
 use logos::Logos;
 
 macro_rules! intern {
@@ -14,25 +14,26 @@ pub struct Lexed {
     pub stoks: Box<[SpannedToken]>,
 }
 
-pub struct Lexer<'i> {
-    offset: u32,
-    interner: &'i Interner,
+pub struct Lexer<'s> {
+    file: &'s SourceFile,
+    interner: &'s Interner,
 }
 
-impl<'i> Lexer<'i> {
-    pub fn new(offset: u32, interner: &'i Interner) -> Self {
-        Self { offset, interner }
+impl<'s> Lexer<'s> {
+    pub fn new(file: &'s SourceFile, interner: &'s Interner) -> Self {
+        Self { file, interner }
     }
 
     /// Errors are reported to `dcx` here, and leave a `Token::Error` in their place.
-    pub fn lex(self, source: &str, dcx: &DiagCtx) -> Lexed {
-        let eof_loc = self.offset + u32::try_from(source.len()).unwrap();
-        let eof_span = Span { start: eof_loc, end: eof_loc };
+    pub fn lex(self, dcx: &DiagCtx) -> Lexed {
+        let source: &str = &self.file.source;
+        let start = self.file.start();
+        let eof_span = Span { start: self.file.end(), end: self.file.end() };
         let mut llexer = logos::Lexer::<Token>::with_extras(source, self);
         let mut tbuf = Vec::with_capacity(source.len() / 8);
         let mut kbuf = Vec::with_capacity(source.len() / 8);
         while let Some(ltok) = llexer.next() {
-            let span = normalize_span(llexer.extras.offset, llexer.span());
+            let span = normalize_span(start, llexer.span());
             let tok = match ltok {
                 Ok(tok) => tok,
                 Err(d) => {
@@ -227,7 +228,7 @@ fn parse_int<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<u64, DiagBuilder> 
 
 #[inline]
 fn current_span<'s>(lex: &logos::Lexer<'s, Token>) -> Span {
-    normalize_span(lex.extras.offset, lex.span())
+    normalize_span(lex.extras.file.start(), lex.span())
 }
 
 #[inline]

@@ -6,7 +6,6 @@ authors.workspace = true
 
 [dependencies]
 elsa.workspace               = true
-dashmap.workspace            = true
 
 [lints]
 workspace = true
