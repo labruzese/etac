@@ -27,7 +27,7 @@ pub struct Diag {
     /// Text shown at `span`.
     primary_label: Option<Box<str>>,
     secondary_labels: Vec<Label>,
-    notes: Vec<String>,
+    notes: Vec<Box<str>>,
 }
 
 /// Points at code related to the diagnostic, away from its own span.
@@ -119,7 +119,7 @@ impl DiagBuilder {
             .push(Label { span: at, message: message.into() });
         self
     }
-    pub fn add_note(mut self, message: impl Into<String>) -> Self {
+    pub fn add_note(mut self, message: impl Into<Box<str>>) -> Self {
         self.diagnostic.notes.push(message.into());
         self
     }
