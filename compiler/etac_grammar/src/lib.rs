@@ -93,7 +93,7 @@ fn skip_to_item(p: &mut Parser, also: TokenSet) -> Span {
             p.skip_tok();
             p.skip_until([Tk::RCurly].into());
             // a stray `)` or `]` also stops `skip_until`, but we're still inside the braces
-            while p.at_any([Tk::RParen, Tk::RBracket].into()) {
+            while p.at_any([Tk::RParen, Tk::RSquare].into()) {
                 p.skip_tok();
                 p.skip_until([Tk::RCurly].into());
             }
@@ -431,7 +431,7 @@ fn glob_init(p: &mut Parser, typ: &TypeKind) -> PResult<LitKind> {
         Tk::Neq,
         Tk::Land,
         Tk::Lor,
-        Tk::LBracket,
+        Tk::LSquare,
         Tk::LParen,
     ]);
     const ONLY_LITERALS: &str = "a global can only be initialized with an integer, character or boolean literal";
@@ -521,6 +521,7 @@ fn skip_glob_value(p: &mut Parser) {
 }
 
 // ---- statements ----
+const NAME_FIRST: &str = "the name comes first in a declaration, like `x: int`";
 
 /// ```text
 /// block ::= "{" (stmt ";"?)* "}"
@@ -581,8 +582,6 @@ fn block(p: &mut Parser) -> Block {
         stmts: stmts.unwrap_or_default().into(),
     }
 }
-
-const NAME_FIRST: &str = "the name comes first in a declaration, like `x: int`";
 
 /// ```text
 /// stmt ::= if | while | return | block | assign | decls | call
@@ -767,10 +766,10 @@ fn ty(p: &mut Parser, sizes: Sizes) -> TypeKind {
 
     // outermost first
     let mut dims = Vec::new();
-    while p.at(Tk::LBracket) {
+    while p.at(Tk::LSquare) {
         let dm = p.start();
-        let size = p.delimited(Tk::LBracket, Tk::RBracket, "array dimension", |p| {
-            (!p.at(Tk::RBracket)).then(|| Box::new(expr(p)))
+        let size = p.delimited(Tk::LSquare, Tk::RSquare, "array dimension", |p| {
+            (!p.at(Tk::RSquare)).then(|| Box::new(expr(p)))
         });
         dims.push((p.finish(dm), size.ok().flatten()));
     }
@@ -814,6 +813,7 @@ fn ty(p: &mut Parser, sizes: Sizes) -> TypeKind {
 }
 
 // ---- expressions ----
+const EXPR: Syntax = Syntax { what: Expected::Expr, first: EXPR_FIRST };
 
 /// ```text
 /// expr ::= unop expr | expr binop expr | primary
@@ -839,30 +839,72 @@ fn unary_op(p: &mut Parser) -> UOp {
     todo!()
 }
 
-/// ```text
-/// primary ::= literal | ident | proc_call | length_call | "(" expr ")" | primary "[" expr "]"
-/// ```
-fn primary(p: &mut Parser, negated: bool) -> ExprKind {
-    todo!()
+
+fn primary(p: &mut Parser) -> ExprKind {
+    let m = p.start();
+
+    let base = match p.rest() {
+        [Tk::Identifier, Tk::LParen, ..] => Ok(ExprKind::Call(proc_call(p))),
+        [Tk::Identifier, ..] => Ok(ExprKind::Id(ident_at(p))),
+        [Tk::KwLength, ..] => length_call(p).map(ExprKind::Length),
+        // parentheses only group, so they don't get a node
+        [Tk::LParen, ..] => p.delimited(Tk::LParen, Tk::RParen, "parenthesized expression", expr),
+        [k, ..] if LIT_FIRST.contains(*k) => literal(p).map(ExprKind::Lit),
+        _ => Ok(ExprKind::Error(p.err_and_recover(Expected::Expr, STMT_FOLLOW))),
+    };
+    let mut base = base.unwrap_or_else(|reported| ExprKind::Error(p.error_node(p.finish(m), reported)));
+
+    while p.at(Tk::LSquare) {
+        let index = index_suffix(p);
+        base = ExprKind::Index(ExprIndex {
+            node: p.node(p.finish(m)),
+            array: Box::new(base),
+            index: Box::new(index),
+        });
+    }
+    base
 }
 
-/// The `"[" expr "]"` after something being indexed.
 fn index_suffix(p: &mut Parser) -> ExprKind {
-    todo!()
+    p.delimited(Tk::LSquare, Tk::RSquare, "index", expr)
+        .unwrap_or_else(|_| unreachable!("the caller checked for the `[`"))
 }
 
-/// ```text
-/// proc_call ::= ident "(" expr,* ")"
-/// ```
 fn proc_call(p: &mut Parser) -> ProcCall {
-    todo!()
+    let m = p.start();
+
+    let id = ident_at(p);
+    let args = p.delimited(Tk::LParen, Tk::RParen, "argument list", |p| {
+        let args = List {
+            elem: EXPR,
+            sep: Tk::Comma,
+            close: [Tk::RParen].into(),
+            shape: ListType::Any,
+        };
+        p.list(args, |p| Some(expr(p)))
+    });
+
+    ProcCall {
+        node: p.node(p.finish(m)),
+        id,
+        args: args.unwrap_or_default().into(),
+    }
 }
 
-/// ```text
-/// length_call ::= "length" "(" expr ")"
-/// ```
-fn length_call(p: &mut Parser) -> LengthCall {
-    todo!()
+/// `Err` if there's no `(`, which usually means that `length` was used as a name.
+fn length_call(p: &mut Parser) -> PResult<LengthCall> {
+    let m = p.start();
+    p.bump(Tk::KwLength);
+
+    if !p.at(Tk::LParen) {
+        return Err(p
+            .expected(Expected::Tok(Tk::LParen))
+            .note("`length` is a keyword, so it can't be used as a name")
+            .emit(p));
+    }
+    let param = p.delimited(Tk::LParen, Tk::RParen, "argument list", expr)?;
+
+    Ok(LengthCall { node: p.node(p.finish(m)), param: Box::new(param) })
 }
 
 // ---- literals & identifiers ----

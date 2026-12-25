@@ -204,10 +204,10 @@ impl<'s> Parser<'s> {
         while self.has_tokens() && !(open.is_empty() && stop.contains(self.cur())) {
             match self.cur() {
                 Tk::LParen => open.push(Tk::RParen),
-                Tk::LBracket => open.push(Tk::RBracket),
+                Tk::LSquare => open.push(Tk::RSquare),
                 Tk::LCurly => open.push(Tk::RCurly),
                 // a `)` or `]` can't close anything outside of the innermost `{`
-                k @ (Tk::RParen | Tk::RBracket | Tk::RCurly) => {
+                k @ (Tk::RParen | Tk::RSquare | Tk::RCurly) => {
                     match open.iter().rposition(|&c| c == k || c == Tk::RCurly) {
                         // also closes anything left open inside of it
                         Some(i) if open[i] == k => open.truncate(i),
