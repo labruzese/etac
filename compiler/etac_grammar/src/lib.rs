@@ -16,7 +16,7 @@ const LIT_FIRST: TokenSet = TokenSet::new(&[
     Tk::BoolLiteral,
     Tk::CharLiteral,
     Tk::StrLiteral,
-    Tk::BlockOpen, /* arr_lit */
+    Tk::LCurly, /* arr_lit */
 ]);
 
 /// Tokens that can begin an expression.
@@ -31,7 +31,7 @@ const STMT_FIRST: TokenSet = TokenSet::new(&[
     Tk::KwIf,
     Tk::KwWhile,
     Tk::KwReturn,
-    Tk::BlockOpen,
+    Tk::LCurly,
     Tk::Identifier,
     Tk::Discard,
 ]);
@@ -43,7 +43,7 @@ const ITEM_FIRST: TokenSet = TokenSet::new(&[Tk::Identifier, Tk::KwUse]);
 const DECL_FIRST: TokenSet = TokenSet::new(&[Tk::Identifier]);
 
 /// Where a statement can end.
-const STMT_FOLLOW: TokenSet = TokenSet::new(&[Tk::SemiColon, Tk::BlockClose, Tk::KwElse]).union(STMT_FIRST);
+const STMT_FOLLOW: TokenSet = TokenSet::new(&[Tk::SemiColon, Tk::RCurly, Tk::KwElse]).union(STMT_FIRST);
 
 // ------------------- HELPERS -------------------- //
 
@@ -73,10 +73,10 @@ fn at_item(p: &Parser) -> bool {
 fn skip_to_item(p: &mut Parser, also: TokenSet) -> Span {
     let m = p.start();
     while p.has_tokens() && !p.at_any(also) && !at_item(p) {
-        if p.at(Tk::BlockOpen) {
+        if p.at(Tk::LCurly) {
             p.skip_tok();
-            p.skip_until([Tk::BlockClose].into());
-            if p.at(Tk::BlockClose) {
+            p.skip_until([Tk::RCurly].into());
+            if p.at(Tk::RCurly) {
                 p.skip_tok();
             }
         } else {
@@ -257,7 +257,7 @@ fn interface_item(p: &mut Parser) -> InterfaceItemKind {
         [Tk::Identifier, Tk::LParen] => {
             let decl = method_decl(p);
             // report a following block
-            if p.at(Tk::BlockOpen) {
+            if p.at(Tk::LCurly) {
                 let body = block(p);
                 p.reject(
                     build_err(
@@ -316,24 +316,24 @@ fn method(p: &mut Parser) -> Method {
     let decl = method_decl(p);
 
     let body = match p.slice::<1>() {
-        [Tk::BlockOpen] => MethodBodyKind::Block(block(p)),
+        [Tk::LCurly] => MethodBodyKind::Block(block(p)),
         _ => {
             let end = p.missing_tok_span();
 
             // which of these it is depends on whether there's a body further on
-            let mut junk_before_body = p.expected(Expected::Tok(Tk::BlockOpen));
+            let mut junk_before_body = p.expected(Expected::Tok(Tk::LCurly));
             if p.at_any(TYPE_FIRST) {
                 junk_before_body = junk_before_body.note("return types go after a `:`, like `f(): int`");
             }
             let no_body = p
-                .syntax_err(end, "this method has no body", format!("expected {}", Tk::BlockOpen))
+                .syntax_err(end, "this method has no body", format!("expected {}", Tk::LCurly))
                 .label(decl.span(), "declared here")
                 .note("a method can be used before it is defined, so there is no need to forward declare it")
                 .note("move method declarations to an interface (`.eti`)");
 
-            let skipped = skip_to_item(p, [Tk::BlockOpen].into());
+            let skipped = skip_to_item(p, [Tk::LCurly].into());
 
-            if p.at(Tk::BlockOpen) {
+            if p.at(Tk::LCurly) {
                 junk_before_body.emit(p);
                 MethodBodyKind::Block(block(p))
             } else {
@@ -358,7 +358,7 @@ fn method_decl(p: &mut Parser) -> MethodDecl {
         [Tk::LParen] => {
             let open = p.bump(Tk::LParen).span;
             // `{` so that an unclosed `(` doesn't take the body with it
-            let saved = p.enter_recovery([Tk::RParen, Tk::Comma, Tk::BlockOpen].into());
+            let saved = p.enter_recovery([Tk::RParen, Tk::Comma, Tk::LCurly].into());
             let params = p.seperated(
                 /* by */ Tk::Comma,
                 /* first */ DECL_FIRST,
@@ -381,7 +381,7 @@ fn method_decl(p: &mut Parser) -> MethodDecl {
         p.seperated(
             /* by */ Tk::Comma,
             /* first */ TYPE_FIRST,
-            /* close */ ITEM_FIRST.union([Tk::BlockOpen, Tk::SemiColon]),
+            /* close */ ITEM_FIRST.union([Tk::LCurly, Tk::SemiColon]),
             /* error */ Expected::Type,
             /* list */ ListType::NonEmpty,
             /* elem */ |p| Some(ty(p, Sizes::Allowed)),
@@ -515,7 +515,7 @@ fn glob_init(p: &mut Parser, typ: &TypeKind) -> PResult<LitKind> {
 fn at_glob_end(p: &Parser) -> bool {
     at_item(p)
         && (!p.matches([[Tk::Identifier].into(), [Tk::LParen].into(), [Tk::RParen].into()])
-            || p.lookahead_at::<3>(Tk::BlockOpen)
+            || p.lookahead_at::<3>(Tk::LCurly)
             || p.lookahead_at::<3>(Tk::Colon))
 }
 
@@ -538,7 +538,46 @@ fn skip_glob_value(p: &mut Parser) {
 ///
 /// Stray `;`s are empty statements. `return` must be the last statement.
 fn block(p: &mut Parser) -> Block {
-    todo!()
+    let m = p.start();
+    let open = p.bump(Tk::LCurly);
+
+    let saved = p.enter_recovery(STMT_FOLLOW);
+    let mut returned = None;
+    let mut stmts = Vec::new();
+    let mut return_error = None;
+    let mut post_ret_stmts = 0;
+
+    while !p.at(Tk::RCurly) && p.has_tokens() {
+        if p.eat(Tk::SemiColon) {
+            continue;
+        }
+
+        let before = p.pos();
+        let s = stmt(p);
+
+        match (&s, returned, &mut return_error) {
+            (StmtKind::Return(r), None, None) => returned = Some(r.span()),
+            (_, Some(ret_span), None) => 
+                return_error = Some(build_err(s.span(), "this statement is unreachable", "unreachable").add_label(ret_span, "the block already returned here").add_note("`return` must be the last statement in a block")),
+            (_, _, Some(mut d)) => {
+                post_ret_stmts += 1;
+                d.span_mut().unwrap().end = s.span().end;
+                if post_ret_stmts > 1 {
+                    d.set_message("these statements are unreachable");
+                }
+            }
+            (_, _, _) => unreachable!()
+        }
+        stmts.push(s);
+        p.eat(Tk::SemiColon);
+        force_progress(p, before);
+    }
+     p.leave_recovery(saved);
+     p.expect_close(Tk::RCurly, open.span, "block");
+     Block {
+         node: p.node(p.finish(m)),
+         stmts: stmts.into(),
+     }
 }
 
 /// ```text

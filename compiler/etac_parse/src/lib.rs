@@ -205,9 +205,9 @@ impl<'s> Parser<'s> {
         let mut depth = 0u32;
         while !(depth == 0 && stop.contains(self.cur())) && self.has_tokens() {
             match self.cur() {
-                Tk::LParen | Tk::LBracket | Tk::BlockOpen => depth += 1,
-                Tk::RParen | Tk::RBracket | Tk::BlockClose if depth > 0 => depth -= 1,
-                Tk::RParen | Tk::RBracket | Tk::BlockClose if depth == 0 => break,
+                Tk::LParen | Tk::LBracket | Tk::LCurly => depth += 1,
+                Tk::RParen | Tk::RBracket | Tk::RCurly if depth > 0 => depth -= 1,
+                Tk::RParen | Tk::RBracket | Tk::RCurly if depth == 0 => break,
                 _ => {}
             }
             self.skip_tok();
