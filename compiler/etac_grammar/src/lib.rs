@@ -4,7 +4,7 @@
 use etac_ast::*;
 use etac_errors::build_err;
 use etac_lexer::{SpannedToken, Token, TokenKind as Tk};
-use etac_parse::{Expected, ListType, PResult, Parser, TokenSet};
+use etac_parse::{Expected, List, ListType, PResult, Parser, Syntax, TokenSet};
 use etac_source::Span;
 
 // ------------------ SETS ------------------ //
@@ -45,6 +45,11 @@ const DECL_FIRST: TokenSet = TokenSet::new(&[Tk::Identifier]);
 /// Where a statement can end.
 const STMT_FOLLOW: TokenSet = TokenSet::new(&[Tk::SemiColon, Tk::RCurly, Tk::KwElse]).union(STMT_FIRST);
 
+// -------------------- SYNTAX -------------------- //
+
+const TYPE: Syntax = Syntax { what: Expected::Type, first: TYPE_FIRST };
+const PARAM: Syntax = Syntax { what: Expected::Param, first: DECL_FIRST };
+
 // ------------------- HELPERS -------------------- //
 
 /// Is the cursor at the start of an item?
@@ -56,15 +61,13 @@ const STMT_FOLLOW: TokenSet = TokenSet::new(&[Tk::SemiColon, Tk::RCurly, Tk::KwE
 ///
 /// _`name(` with anything else after it is a call._
 fn at_item(p: &Parser) -> bool {
-    p.at(Tk::KwUse)
-        || p.matches([[Tk::Identifier].into(), [Tk::Colon].into()])
-        || p.matches([[Tk::Identifier].into(), [Tk::LParen].into(), [Tk::RParen].into()])
-        || p.matches([
-            [Tk::Identifier].into(),
-            [Tk::LParen].into(),
-            [Tk::Identifier].into(),
-            [Tk::Colon].into(),
-        ])
+    matches!(
+        p.peek::<4>(),
+        [Tk::KwUse, ..]
+            | [Tk::Identifier, Tk::Colon, ..]
+            | [Tk::Identifier, Tk::LParen, Tk::RParen, ..]
+            | [Tk::Identifier, Tk::LParen, Tk::Identifier, Tk::Colon]
+    )
 }
 
 /// Skip to the start of an item, a token in `also`, or `EOF`.
@@ -115,13 +118,6 @@ fn err_item(p: &mut Parser, what: Expected, after_name: TokenSet) -> Error {
     p.error_node(p.finish(m), reported)
 }
 
-/// Forces parser to consume past `before` to ensure we don't hang
-fn force_progress(p: &mut Parser, before: usize) {
-    if p.pos() == before && p.has_tokens() {
-        p.skip_tok();
-    }
-}
-
 // -------------- RECURSIVE DECENT ---------------- //
 
 /// ```text
@@ -137,11 +133,7 @@ pub fn program(p: &mut Parser) -> Program {
     }
 
     // definition+
-    let mut definitions = Vec::new();
-
-    while p.has_tokens() {
-        let start = p.pos();
-
+    let definitions = p.repeat(TokenSet::EMPTY, |p| {
         // report that uses must come first, but continue normally
         if p.at(Tk::KwUse) {
             if let Ok(u) = use_stmt(p) {
@@ -155,12 +147,11 @@ pub fn program(p: &mut Parser) -> Program {
                 );
                 uses.push(u);
             }
-            continue;
+            return None;
         }
 
-        definitions.push(definition(p));
-        force_progress(p, start);
-    }
+        Some(definition(p))
+    });
 
     if definitions.is_empty() {
         p.reject(build_err(
@@ -183,13 +174,7 @@ pub fn program(p: &mut Parser) -> Program {
 pub fn interface(p: &mut Parser) -> Interface {
     let m = p.start();
 
-    let mut items = Vec::new();
-
-    while p.has_tokens() {
-        let start = p.pos();
-        items.push(interface_item(p));
-        force_progress(p, start);
-    }
+    let items = p.repeat(TokenSet::EMPTY, |p| Some(interface_item(p)));
 
     if items.is_empty() {
         p.reject(build_err(
@@ -213,18 +198,10 @@ fn use_stmt(p: &mut Parser) -> PResult<Use> {
 
     // ident, unless it's the name of the next item
     if !p.at(Tk::Identifier) || at_item(p) {
-        let err = if p.at(Tk::SemiColon) || !p.has_tokens() || at_item(p) {
-            p.syntax_err(
-                p.missing_tok_span(),
-                "expected the name of an interface after `use`",
-                "expected a name here",
-            )
+        let err = if p.at(Tk::SemiColon) || at_item(p) {
+            p.missing(Expected::InterfaceName)
         } else {
-            p.syntax_err(
-                p.cur_span(),
-                format!("expected the name of an interface, found {}", p.cur()),
-                "expected a name",
-            )
+            p.expected(Expected::InterfaceName)
         };
         let reported = err
             .note("`use` takes the name of an interface file without its extension, like `use io`")
@@ -242,7 +219,7 @@ fn use_stmt(p: &mut Parser) -> PResult<Use> {
 /// definition ::= method | glob_decl
 /// ```
 fn definition(p: &mut Parser) -> DefinitionKind {
-    match p.slice::<2>() {
+    match p.peek() {
         [Tk::Identifier, Tk::LParen] => DefinitionKind::Method(method(p)),
         [Tk::Identifier, Tk::Colon] => DefinitionKind::GlobDecl(glob_decl(p)),
         _ => DefinitionKind::Error(err_item(p, Expected::Definition, [Tk::LParen, Tk::Colon].into())),
@@ -253,7 +230,7 @@ fn definition(p: &mut Parser) -> DefinitionKind {
 /// interface_item ::= method_decl ";"?
 /// ```
 fn interface_item(p: &mut Parser) -> InterfaceItemKind {
-    match p.slice::<2>() {
+    match p.peek() {
         [Tk::Identifier, Tk::LParen] => {
             let decl = method_decl(p);
             // report a following block
@@ -315,8 +292,8 @@ fn method(p: &mut Parser) -> Method {
 
     let decl = method_decl(p);
 
-    let body = match p.slice::<1>() {
-        [Tk::LCurly] => MethodBodyKind::Block(block(p)),
+    let body = match p.cur() {
+        Tk::LCurly => MethodBodyKind::Block(block(p)),
         _ => {
             let end = p.missing_tok_span();
 
@@ -354,38 +331,27 @@ fn method_decl(p: &mut Parser) -> MethodDecl {
 
     let id = ident_at(p);
 
-    let params = match p.slice::<1>() {
-        [Tk::LParen] => {
-            let open = p.bump(Tk::LParen).span;
-            // `{` so that an unclosed `(` doesn't take the body with it
-            let saved = p.enter_recovery([Tk::RParen, Tk::Comma, Tk::LCurly].into());
-            let params = p.seperated(
-                /* by */ Tk::Comma,
-                /* first */ DECL_FIRST,
-                /* close */ [Tk::RParen].into(),
-                /* error */ Expected::Param,
-                /* list */ ListType::Any,
-                /* elem */ |p| Some(decl(p)),
-            );
-            p.expect_close(Tk::RParen, open, "method parameters");
-            p.leave_recovery(saved);
-            params
-        }
-        _ => {
-            let _result = p.expect(Tk::LParen);
-            Vec::new()
-        }
-    };
+    // `{` so that an unclosed `(` doesn't take the body with it
+    let params = p.with_recovery([Tk::LCurly].into(), |p| {
+        p.delimited(Tk::LParen, Tk::RParen, "method parameters", |p| {
+            let params = List {
+                elem: PARAM,
+                sep: Tk::Comma,
+                close: [Tk::RParen].into(),
+                shape: ListType::Any,
+            };
+            p.list(params, |p| Some(decl(p)))
+        })
+    });
 
     let ret_types = if p.eat(Tk::Colon) {
-        p.seperated(
-            /* by */ Tk::Comma,
-            /* first */ TYPE_FIRST,
-            /* close */ ITEM_FIRST.union([Tk::LCurly, Tk::SemiColon]),
-            /* error */ Expected::Type,
-            /* list */ ListType::NonEmpty,
-            /* elem */ |p| Some(ty(p, Sizes::Allowed)),
-        )
+        let types = List {
+            elem: TYPE,
+            sep: Tk::Comma,
+            close: ITEM_FIRST.union([Tk::LCurly, Tk::SemiColon]),
+            shape: ListType::NonEmpty,
+        };
+        p.list(types, |p| Some(ty(p, Sizes::Allowed)))
     } else {
         Vec::new()
     };
@@ -393,7 +359,7 @@ fn method_decl(p: &mut Parser) -> MethodDecl {
     MethodDecl {
         node: p.node(p.finish(m)),
         id,
-        params: params.into(),
+        params: params.unwrap_or_default().into(),
         ret_types: ret_types.into(),
     }
 }
@@ -478,11 +444,7 @@ fn glob_init(p: &mut Parser, typ: &TypeKind) -> PResult<LitKind> {
                 TypeKind::Array(_) | TypeKind::Error(_) => Expected::GlobalInit,
             };
             let err = if p.at(Tk::SemiColon) || !p.has_tokens() || at_glob_end(p) {
-                p.syntax_err(
-                    p.missing_tok_span(),
-                    format!("expected {what} after `=`"),
-                    format!("expected {what} here"),
-                )
+                p.missing(what)
             } else {
                 p.expected(what).note(ONLY_LITERALS)
             };
@@ -513,10 +475,10 @@ fn glob_init(p: &mut Parser, typ: &TypeKind) -> PResult<LitKind> {
 /// Like `at_item`, but right after `=`, a lone `f()` is more likely to be a call than a method, so that needs a `{` or
 /// `:` after it.
 fn at_glob_end(p: &Parser) -> bool {
-    at_item(p)
-        && (!p.matches([[Tk::Identifier].into(), [Tk::LParen].into(), [Tk::RParen].into()])
-            || p.lookahead_at::<3>(Tk::LCurly)
-            || p.lookahead_at::<3>(Tk::Colon))
+    match p.peek() {
+        [Tk::Identifier, Tk::LParen, Tk::RParen, next] => matches!(next, Tk::LCurly | Tk::Colon),
+        _ => at_item(p),
+    }
 }
 
 /// Skip whatever was written as the value of a global, up to a `;`, the next item, or `EOF`.
@@ -539,45 +501,48 @@ fn skip_glob_value(p: &mut Parser) {
 /// Stray `;`s are empty statements. `return` must be the last statement.
 fn block(p: &mut Parser) -> Block {
     let m = p.start();
-    let open = p.bump(Tk::LCurly);
 
-    let saved = p.enter_recovery(STMT_FOLLOW);
     let mut returned = None;
-    let mut stmts = Vec::new();
     let mut return_error = None;
     let mut post_ret_stmts = 0;
 
-    while !p.at(Tk::RCurly) && p.has_tokens() {
-        if p.eat(Tk::SemiColon) {
-            continue;
-        }
-
-        let before = p.pos();
-        let s = stmt(p);
-
-        match (&s, returned, &mut return_error) {
-            (StmtKind::Return(r), None, None) => returned = Some(r.span()),
-            (_, Some(ret_span), None) => 
-                return_error = Some(build_err(s.span(), "this statement is unreachable", "unreachable").add_label(ret_span, "the block already returned here").add_note("`return` must be the last statement in a block")),
-            (_, _, Some(mut d)) => {
-                post_ret_stmts += 1;
-                d.span_mut().unwrap().end = s.span().end;
-                if post_ret_stmts > 1 {
-                    d.set_message("these statements are unreachable");
+    let stmts = p.delimited(Tk::LCurly, Tk::RCurly, "block", |p| {
+        p.with_recovery(STMT_FOLLOW, |p| {
+            p.repeat([Tk::RCurly].into(), |p| {
+                if p.eat(Tk::SemiColon) {
+                    return None;
                 }
-            }
-            (_, _, _) => unreachable!()
-        }
-        stmts.push(s);
-        p.eat(Tk::SemiColon);
-        force_progress(p, before);
+
+                let s = stmt(p);
+
+                match (&s, returned, &mut return_error) {
+                    (StmtKind::Return(r), None, None) => returned = Some(r.span()),
+                    (_, Some(ret_span), None) => {
+                        return_error = Some(
+                            build_err(s.span(), "this statement is unreachable", "unreachable")
+                                .add_label(ret_span, "the block already returned here")
+                                .add_note("`return` must be the last statement in a block"),
+                        )
+                    }
+                    (_, _, Some(d)) => {
+                        post_ret_stmts += 1;
+                        d.span_mut().unwrap().end = s.span().end;
+                        if post_ret_stmts > 1 {
+                            d.set_message("these statements are unreachable");
+                        }
+                    }
+                    (_, _, _) => unreachable!(),
+                }
+                p.eat(Tk::SemiColon);
+                Some(s)
+            })
+        })
+    });
+
+    Block {
+        node: p.node(p.finish(m)),
+        stmts: stmts.unwrap_or_default().into(),
     }
-     p.leave_recovery(saved);
-     p.expect_close(Tk::RCurly, open.span, "block");
-     Block {
-         node: p.node(p.finish(m)),
-         stmts: stmts.into(),
-     }
 }
 
 /// ```text

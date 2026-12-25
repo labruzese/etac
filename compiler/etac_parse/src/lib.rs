@@ -67,6 +67,23 @@ pub enum ListType {
     Trailing,
 }
 
+/// What to call it in an error, and the tokens it can begin with.
+#[derive(Clone, Copy)]
+pub struct Syntax {
+    pub what: Expected,
+    pub first: TokenSet,
+}
+
+/// The shape of a list, for `Parser::list`.
+#[derive(Clone, Copy)]
+pub struct List {
+    pub elem: Syntax,
+    pub sep: Tk,
+    /// What can follow the list. Never consumed.
+    pub close: TokenSet,
+    pub shape: ListType,
+}
+
 #[derive(Clone, Copy)]
 pub struct Marker(u32);
 
@@ -103,13 +120,9 @@ impl<'s> Parser<'s> {
     pub fn cur(&self) -> Tk {
         self.toks.kinds[self.pos]
     }
-    /// Kind of the token `N` past the current one, `EOF` if that runs off the end.
-    pub fn lookahead<const N: usize>(&self) -> Tk {
-        self.toks.kinds.get(self.pos + N).copied().unwrap_or(Tk::EOF)
-    }
-    /// Kind of the next N tokens; first token is the current one
-    pub fn slice<const N: usize>(&self) -> &[Tk] {
-        &self.toks.kinds[self.pos..self.pos + N]
+    /// Kinds of the next `N` tokens, starting with the current one. Padded with `EOF` past the end.
+    pub fn peek<const N: usize>(&self) -> [Tk; N] {
+        std::array::from_fn(|i| self.toks.kinds.get(self.pos + i).copied().unwrap_or(Tk::EOF))
     }
     /// Is the current token `k`?
     pub fn at(&self, k: Tk) -> bool {
@@ -123,25 +136,9 @@ impl<'s> Parser<'s> {
     pub fn has_tokens(&self) -> bool {
         !self.at(Tk::EOF)
     }
-    /// Like `at`, but `N` tokens ahead.
-    pub fn lookahead_at<const N: usize>(&self, k: Tk) -> bool {
-        self.lookahead::<N>() == k
-    }
-    /// Do the next `N` tokens, including the current one, match `tl`?
-    pub fn matches<const N: usize>(&self, tl: [TokenSet; N]) -> bool {
-        let kinds = &self.toks.kinds[self.pos..];
-        if N > kinds.len() {
-            return false;
-        }
-        tl.iter().zip(kinds).all(|(ts, k)| ts.contains(*k))
-    }
-    /// Index of the current token.
-    pub fn pos(&self) -> usize {
-        self.pos
-    }
     /// Span of the current token.
     pub fn cur_span(&self) -> Span {
-        self.toks.stoks[self.pos()].span
+        self.toks.stoks[self.pos].span
     }
     /// Empty span right after the last consumed token, for pointing at something that isn't there.
     pub fn missing_tok_span(&self) -> Span {
@@ -187,15 +184,13 @@ impl<'s> Parser<'s> {
         Span { start: m.0, end: self.last_consumed.max(m.0) }
     }
 
-    /// Add `extra` to the tokens recovery won't skip. Returns the old set for `leave_recovery`.
-    pub fn enter_recovery(&mut self, extra: TokenSet) -> TokenSet {
+    /// Run `body` with `extra` added to the tokens recovery won't skip.
+    pub fn with_recovery<T>(&mut self, extra: TokenSet, body: impl FnOnce(&mut Self) -> T) -> T {
         let saved = self.recovery;
         self.recovery = saved.union(extra);
-        saved
-    }
-    /// Restore the set returned by `enter_recovery`.
-    pub fn leave_recovery(&mut self, saved: TokenSet) {
+        let out = body(self);
         self.recovery = saved;
+        out
     }
 
     /// Skip to the next token in `stop`, stepping over balanced delimiters. Also stops at an
@@ -238,7 +233,7 @@ impl<'s> Parser<'s> {
             return Ok(());
         }
         let err = self.expected(Expected::Tok(k));
-        if self.lookahead_at::<1>(k) && !self.at_any(self.recovery) {
+        if self.peek::<2>()[1] == k && !self.at_any(self.recovery) {
             let reported = err.note("try deleting this token").emit(self);
             self.skip_tok();
             self.bump(k);
@@ -247,22 +242,60 @@ impl<'s> Parser<'s> {
         Err(err.emit(self))
     }
 
+    /// Parse elements until `close` or `EOF`, neither of which is consumed.
+    ///
+    /// `parse_elem` reports its own errors and returns `None` to leave an element out. If it doesn't consume anything
+    /// the current token is dropped, so this always terminates.
+    pub fn repeat<T>(&mut self, close: TokenSet, mut parse_elem: impl FnMut(&mut Self) -> Option<T>) -> Vec<T> {
+        let mut buf = Vec::new();
+        while self.has_tokens() && !self.at_any(close) {
+            let before = self.pos;
+            buf.extend(parse_elem(self));
+            if self.pos == before {
+                debug_assert!(self.recovering, "stuck at {} without reporting an error", self.cur());
+                self.skip_tok();
+            }
+        }
+        buf
+    }
+
+    /// Parse `open body close`. `Err` means there was no `open`, and `body` didn't run.
+    ///
+    /// Recovery inside `body` won't skip `close`. Anything `body` leaves before `close` is reported and skipped. If
+    /// there is no `close`, `construct_name` is reported as unclosed.
+    pub fn delimited<T>(
+        &mut self,
+        open: Tk,
+        close: Tk,
+        construct_name: &str,
+        body: impl FnOnce(&mut Self) -> T,
+    ) -> PResult<T> {
+        let before = self.pos;
+        // `expect` can fail and still consume `open`, if all that was wrong is a stray token before it
+        if let Err(reported) = self.expect(open)
+            && self.pos == before
+        {
+            return Err(reported);
+        }
+        let open = self.toks.stoks[self.pos - 1].span;
+
+        let out = self.with_recovery(TokenSet::of(close), body);
+        self.expect_close(close, open, construct_name);
+        Ok(out)
+    }
+
     /// Parse a list of elements separated by `sep`, up to but not including `close`.
     ///
-    /// Only `Trailing` allows a trailing `sep`; otherwise `what` is reported as missing after it.
+    /// Only `Trailing` allows a trailing `sep`; otherwise `elem` is reported as missing after it.
     /// Only `NonEmpty` rejects an empty list, calling `parse_elem` at `close` to raise an error.
     ///
     /// `parse_elem` reports its own errors and returns `None` to leave an element out. It must
-    /// consume something when at `elem_first_set`, otherwise this never terminates.
-    pub fn seperated<T>(
-        &mut self,
-        sep: Tk,
-        elem_first_set: TokenSet,
-        close: TokenSet,
-        what: Expected,
-        shape: ListType,
-        mut parse_elem: impl FnMut(&mut Self) -> Option<T>,
-    ) -> Vec<T> {
+    /// consume something when at `elem.first`, otherwise this never terminates. Recovery inside it won't skip `sep`.
+    pub fn list<T>(&mut self, list: List, parse_elem: impl FnMut(&mut Self) -> Option<T>) -> Vec<T> {
+        self.with_recovery(TokenSet::of(list.sep), |p| p.list_elems(list, parse_elem))
+    }
+    fn list_elems<T>(&mut self, list: List, mut parse_elem: impl FnMut(&mut Self) -> Option<T>) -> Vec<T> {
+        let List { elem, sep, close, shape } = list;
         let mut buf = Vec::new();
         let stop = close.union(TokenSet::of(sep));
 
@@ -286,11 +319,11 @@ impl<'s> Parser<'s> {
                 // elem_first mean that the element is here. without a seperator the same tokens
                 // mean that the list ended and something new began. this is required to make `;`
                 // optional
-                let begin_elem = self.at_any(elem_first_set);
+                let begin_elem = self.at_any(elem.first);
                 if !begin_elem && at_close(self) {
                     match shape {
                         ListType::Any | ListType::NonEmpty => {
-                            self.missing(what).emit(self);
+                            self.missing(elem.what).emit(self);
                         }
                         ListType::Trailing => (),
                     }
@@ -304,7 +337,7 @@ impl<'s> Parser<'s> {
             }
 
             // another element with no seperator
-            if self.at_any(elem_first_set) {
+            if self.at_any(elem.first) {
                 self.expected(Expected::Tok(sep)).emit(self);
                 continue;
             }
@@ -327,10 +360,10 @@ impl<'s> Parser<'s> {
     }
 
     /// Consume `close`, reporting and skipping any junk before it. If there is no `close`, reports
-    /// `construct_name` as unclosed at `open` and returns `false`.
-    pub fn expect_close(&mut self, close: Tk, open: Span, construct_name: &str) -> bool {
+    /// `construct_name` as unclosed at `open`.
+    fn expect_close(&mut self, close: Tk, open: Span, construct_name: &str) {
         if self.eat(close) {
-            return true;
+            return;
         }
 
         // built before skipping, a lex error in the junk is no reason to hide this
@@ -353,10 +386,9 @@ impl<'s> Parser<'s> {
             )
             .emit(self);
             self.bump(close);
-            return true;
+            return;
         }
 
         unclosed.emit(self);
-        false
     }
 }
