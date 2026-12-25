@@ -31,10 +31,7 @@ impl Default for Session<Parse> {
     fn default() -> Self {
         Self {
             source_map: SourceMap::new(),
-            state: Parse {
-                interner: Interner::new(),
-                node_ids: NodeIdGen::default(),
-            },
+            state: Parse { interner: Interner::new(), node_ids: NodeIdGen::default() },
         }
     }
 }
@@ -56,9 +53,7 @@ impl Session<Parse> {
     pub fn into_typck(self) -> Session<Typck> {
         Session {
             source_map: self.source_map,
-            state: Typck {
-                resolver: self.state.interner.into_resolver(),
-            },
+            state: Typck { resolver: self.state.interner.into_resolver() },
         }
     }
 }

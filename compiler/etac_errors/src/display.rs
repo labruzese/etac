@@ -73,10 +73,7 @@ struct DiagCache<'sm> {
 
 impl<'sm> DiagCache<'sm> {
     pub fn new(map: &'sm SourceMap) -> Self {
-        Self {
-            map,
-            sources: HashMap::new(),
-        }
+        Self { map, sources: HashMap::new() }
     }
 }
 

@@ -5,8 +5,7 @@ use syn::{Data, DeriveInput, Error, Fields, parse_macro_input};
 /// Implements `AstNode`.
 ///
 /// - A struct returns its `node` field.
-/// - An enum asks whichever variant it is: `Variant(inner)` defers to `inner`,
-///   `Variant { node, .. }` returns `node`.
+/// - An enum asks whichever variant it is: `Variant(inner)` defers to `inner`, `Variant { node, .. }` returns `node`.
 #[proc_macro_derive(AstNode)]
 pub fn derive_ast_node(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

@@ -199,7 +199,7 @@ impl<'s> Parser<'s> {
     /// opener was before the skipped tokens. Returns the skipped span.
     pub fn skip_until(&mut self, stop: TokenSet) -> Span {
         let m = self.start();
-        
+
         let mut open = Vec::new();
         while self.has_tokens() && !(open.is_empty() && stop.contains(self.cur())) {
             match self.cur() {

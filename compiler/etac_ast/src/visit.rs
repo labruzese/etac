@@ -4,24 +4,24 @@ use std::ops::ControlFlow;
 
 macro_rules! visit_shared {
     ($node:ident) => {
-        paste!{
+        paste! {
             fn [<visit_ $node:snake>](&mut self, node: &'ast $node) -> ControlFlow<Self::Break> {
                 use crate::walk::Walkable;
                 node.walk(self)
             }
         }
-    }
+    };
 }
 
 macro_rules! visit_mut {
     ($node:ident) => {
-        paste!{
+        paste! {
             fn [<visit_ $node:snake>](&mut self, node: &mut $node) -> ControlFlow<Self::Break> {
                 use crate::walk::WalkableMut;
                 node.walk(self)
             }
         }
-    }
+    };
 }
 
 macro_rules! impl_visitable {
@@ -31,7 +31,7 @@ macro_rules! impl_visitable {
                 paste! { v.[<visit_ $node:snake>](self) }
             }
         }
-    }
+    };
 }
 
 macro_rules! impl_visitable_mut {
@@ -41,7 +41,7 @@ macro_rules! impl_visitable_mut {
                 paste! { v.[<visit_ $node:snake>](self) }
             }
         }
-    }
+    };
 }
 
 /// A traversal of the tree, with a `visit_*` method for every node.
@@ -75,7 +75,6 @@ pub trait VisitableMut<V: VisitorMut> {
 for_each_ast_node!(impl_visitable);
 
 for_each_ast_node!(impl_visitable_mut);
-
 
 // Box
 impl<'ast, V: Visitor<'ast>, T: Visitable<'ast, V> + ?Sized> Visitable<'ast, V> for Box<T> {

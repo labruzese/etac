@@ -38,43 +38,43 @@ pub trait WalkableMut<V: VisitorMut> {
 
 impl_walkable!(Node, |self, v| { ControlFlow::Continue(()) });
 
-impl_walkable!(Ident, |self, v| { 
+impl_walkable!(Ident, |self, v| {
     let Ident { node, sym: _ } = self;
     node.visit(v)?;
     ControlFlow::Continue(())
 });
 
 impl_walkable!(NegIntLit, |self, v| {
-    let NegIntLit{ node, value: _ } = self;
+    let NegIntLit { node, value: _ } = self;
     node.visit(v)?;
     ControlFlow::Continue(())
 });
 
-impl_walkable!(IntLit, |self, v| { 
+impl_walkable!(IntLit, |self, v| {
     let IntLit { node, value: _ } = self;
     node.visit(v)?;
     ControlFlow::Continue(())
 });
 
-impl_walkable!(BoolLit, |self, v| { 
+impl_walkable!(BoolLit, |self, v| {
     let BoolLit { node, value: _ } = self;
     node.visit(v)?;
     ControlFlow::Continue(())
 });
 
-impl_walkable!(CharLit, |self, v| { 
+impl_walkable!(CharLit, |self, v| {
     let CharLit { node, value: _ } = self;
     node.visit(v)?;
     ControlFlow::Continue(())
 });
 
-impl_walkable!(StringLit, |self, v| { 
+impl_walkable!(StringLit, |self, v| {
     let StringLit { node, value: _ } = self;
     node.visit(v)?;
     ControlFlow::Continue(())
 });
 
-impl_walkable!(Error, |self, v| { 
+impl_walkable!(Error, |self, v| {
     let Error { node } = self;
     node.visit(v)?;
     ControlFlow::Continue(())
@@ -297,7 +297,6 @@ impl_walkable!(ExprKind, |self, v| {
         ExprKind::Error(error) => error.visit(v),
     }
 });
-
 
 impl_walkable!(LitKind, |self, v| {
     match self {

@@ -582,6 +582,8 @@ fn block(p: &mut Parser) -> Block {
     }
 }
 
+const NAME_FIRST: &str = "the name comes first in a declaration, like `x: int`";
+
 /// ```text
 /// stmt ::= if | while | return | block | assign | decls | call
 /// ```
@@ -595,7 +597,7 @@ fn stmt(p: &mut Parser) -> StmtKind {
         _ => {
             let mut err = p.expected(Expected::Stmt);
             if p.at_any(TYPE_FIRST) {
-                err = err.note("the name comes first in a declaration, like `x: int`");
+                err = err.note(NAME_FIRST);
             }
             let reported = err.emit(p);
             let skipped = p.skip_until(STMT_FOLLOW);
@@ -688,8 +690,6 @@ fn into_target(p: &mut Parser, item: TargetItem) -> TargetKind {
     todo!()
 }
 
-const NAME_FIRST: &str = "the name comes first in a declaration, like `x: int`";
-
 /// ```text
 /// param ::= decl
 /// ```
@@ -724,7 +724,6 @@ fn decl(p: &mut Parser, sizes: Sizes) -> Decl {
 
 // ---- types ----
 
-/// Whether `[expr]` dimensions are allowed. Globals and return types must be unsized.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sizes {
     Allowed,
@@ -737,7 +736,81 @@ enum Sizes {
 ///
 /// The first dimension written is the outermost array: `int[3][4]` is an array of 3 `int[4]`s.
 fn ty(p: &mut Parser, sizes: Sizes) -> TypeKind {
-    todo!()
+    let m = p.start();
+
+    let mut typ = match p.rest() {
+        [Tk::KwInt, ..] => {
+            let int = p.bump(Tk::KwInt);
+            TypeKind::Int(p.node(int.span))
+        }
+        [Tk::KwBool, ..] => {
+            let bool = p.bump(Tk::KwBool);
+            TypeKind::Bool(p.node(bool.span))
+        }
+        // `name:` or `name(` is whatever comes next, so the type was left out
+        [Tk::Identifier, Tk::Colon | Tk::LParen, ..] => {
+            let reported = p.missing(Expected::Type).emit(p);
+            return TypeKind::Error(p.error_node(p.missing_tok_span(), reported));
+        }
+        // any other name is a type that doesn't exist, like `string`
+        [Tk::Identifier, ..] => {
+            let span = p.cur_span();
+            let reported = p
+                .syntax_err(span, "unknown type", "this is not a type")
+                .note("the only types are `int`, `bool` and arrays of them, like `int[]`")
+                .emit(p);
+            p.skip_tok();
+            TypeKind::Error(p.error_node(span, reported))
+        }
+        _ => return TypeKind::Error(p.err_and_recover(Expected::Type, STMT_FOLLOW)),
+    };
+
+    // outermost first
+    let mut dims = Vec::new();
+    while p.at(Tk::LBracket) {
+        let dm = p.start();
+        let size = p.delimited(Tk::LBracket, Tk::RBracket, "array dimension", |p| {
+            (!p.at(Tk::RBracket)).then(|| Box::new(expr(p)))
+        });
+        dims.push((p.finish(dm), size.ok().flatten()));
+    }
+
+    // one error per type is enough, so only look for the first bad size
+    let is_sized = |(_, size): &&(Span, Option<_>)| size.is_some();
+    match sizes {
+        Sizes::Forbidden => {
+            if let Some((span, _)) = dims.iter().find(is_sized) {
+                p.reject(
+                    build_err(*span, "an array size is not allowed here", "remove this size")
+                        .add_note("only a variable declared inside a method can have a size"),
+                );
+            }
+        }
+        Sizes::Allowed => {
+            let mut from_unsized = dims.iter().skip_while(is_sized);
+            if let Some((unsized_span, _)) = from_unsized.next()
+                && let Some((span, _)) = from_unsized.find(is_sized)
+            {
+                p.reject(
+                    build_err(
+                        *span,
+                        "an array size can not follow an unsized dimension",
+                        "this has a size",
+                    )
+                    .add_label(*unsized_span, "this doesn't have a size")
+                    .add_note("sizes are filled in from the left, like `int[3][]`"),
+                );
+            }
+        }
+    }
+
+    // the last dimension is the innermost array. the text of an inner array isn't contiguous (`int` and `[4]` in
+    // `int[3][4]`), so they all span the whole type
+    let span = p.finish(m);
+    for (_, size) in dims.into_iter().rev() {
+        typ = TypeKind::Array(ArrType { node: p.node(span), of: Box::new(typ), size });
+    }
+    typ
 }
 
 // ---- expressions ----
@@ -801,14 +874,6 @@ fn ident_at(p: &mut Parser) -> Ident {
     Ident { node: p.node(span), sym }
 }
 
-/// Consume an identifier, reporting if there isn't one.
-fn ident(p: &mut Parser) -> PResult<Ident> {
-    match p.cur() {
-        Tk::Identifier => Ok(ident_at(p)),
-        _ => Err(p.expected(Expected::Ident).emit(p)),
-    }
-}
-
 /// Consume a literal the caller has already checked for.
 ///
 /// ```text
@@ -840,7 +905,7 @@ fn int_lit(p: &mut Parser) -> PResult<LitKind> {
 
     // lexer accepts MAX_INT + 1, reject here
     if value > i64::MAX as u64 {
-        return Err(p.reject(etac_lexer::int_too_large(span)))
+        return Err(p.reject(etac_lexer::int_too_large(span)));
     }
 
     Ok(LitKind::Int(IntLit { node: p.node(span), value }))

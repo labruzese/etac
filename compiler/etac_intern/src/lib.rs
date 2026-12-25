@@ -1,5 +1,5 @@
 #![feature(trait_alias)]
-use lasso::{Spur, RodeoResolver, ThreadedRodeo};
+use lasso::{RodeoResolver, Spur, ThreadedRodeo};
 
 pub type Symbol = Spur;
 pub type Interner = ThreadedRodeo<Symbol>;

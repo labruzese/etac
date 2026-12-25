@@ -67,11 +67,8 @@ impl SourceMap {
         let id = self.sources.len();
 
         index.by_path.insert(path.clone(), id);
-        self.sources.push(Box::new(SourceFile {
-            path: path.into_boxed_path(),
-            start,
-            source,
-        }));
+        self.sources
+            .push(Box::new(SourceFile { path: path.into_boxed_path(), start, source }));
 
         id
     }
@@ -99,10 +96,7 @@ impl SourceMap {
             file.path,
         );
 
-        let local = Range {
-            start: span.start - file.start,
-            end: span.end - file.start,
-        };
+        let local = Range { start: span.start - file.start, end: span.end - file.start };
         (index, local)
     }
 
