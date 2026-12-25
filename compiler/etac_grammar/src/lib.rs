@@ -591,7 +591,7 @@ fn stmt(p: &mut Parser) -> StmtKind {
         Tk::KwWhile => StmtKind::While(while_stmt(p)),
         Tk::KwReturn => StmtKind::Return(return_stmt(p)),
         Tk::LCurly => StmtKind::Block(block(p)),
-        k if k == Tk::Discard || EXPR_FIRST.contains(k) => assign_or_decl(p),
+        k @ Tk::Discard | k if EXPR_FIRST.contains(k) => assign_or_decl(p),
         _ => {
             let mut err = p.expected(Expected::Stmt);
             if p.at_any(TYPE_FIRST) {

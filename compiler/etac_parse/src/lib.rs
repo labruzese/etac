@@ -195,16 +195,28 @@ impl<'s> Parser<'s> {
         out
     }
 
-    /// Skip to the next token in `stop`, stepping over balanced delimiters. Also stops at an
-    /// unmatched closer or `EOF`. Returns the skipped span.
+    /// Skip to the next token in `stop`, stepping over balanced delimiters. Also stops at `EOF`, or at a closer whose
+    /// opener was before the skipped tokens. Returns the skipped span.
     pub fn skip_until(&mut self, stop: TokenSet) -> Span {
         let m = self.start();
-        let mut depth = 0u32;
-        while !(depth == 0 && stop.contains(self.cur())) && self.has_tokens() {
+        
+        let mut open = Vec::new();
+        while self.has_tokens() && !(open.is_empty() && stop.contains(self.cur())) {
             match self.cur() {
-                Tk::LParen | Tk::LBracket | Tk::LCurly => depth += 1,
-                Tk::RParen | Tk::RBracket | Tk::RCurly if depth > 0 => depth -= 1,
-                Tk::RParen | Tk::RBracket | Tk::RCurly if depth == 0 => break,
+                Tk::LParen => open.push(Tk::RParen),
+                Tk::LBracket => open.push(Tk::RBracket),
+                Tk::LCurly => open.push(Tk::RCurly),
+                // a `)` or `]` can't close anything outside of the innermost `{`
+                k @ (Tk::RParen | Tk::RBracket | Tk::RCurly) => {
+                    match open.iter().rposition(|&c| c == k || c == Tk::RCurly) {
+                        // also closes anything left open inside of it
+                        Some(i) if open[i] == k => open.truncate(i),
+                        // opened before we started skipping, so it belongs to an enclosing rule
+                        None if open.is_empty() || k == Tk::RCurly => break,
+                        // stray
+                        _ => {}
+                    }
+                }
                 _ => {}
             }
             self.skip_tok();
