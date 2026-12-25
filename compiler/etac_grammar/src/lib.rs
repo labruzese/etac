@@ -454,17 +454,7 @@ fn glob_init(p: &mut Parser, typ: &TypeKind) -> PResult<LitKind> {
     }
 
     let lit = match p.cur() {
-        Tk::Minus | Tk::IntLiteral => int_lit(p),
-        Tk::BoolLiteral => {
-            let SpannedToken { span, tok } = p.bump(Tk::BoolLiteral);
-            let Token::BoolLiteral(value) = tok else { unreachable!() };
-            Ok(LitKind::Bool(BoolLit { node: p.node(span), value }))
-        }
-        Tk::CharLiteral => {
-            let SpannedToken { span, tok } = p.bump(Tk::CharLiteral);
-            let Token::CharLiteral(value) = tok else { unreachable!() };
-            Ok(LitKind::Char(CharLit { node: p.node(span), value }))
-        }
+        Tk::Minus | Tk::IntLiteral | Tk::BoolLiteral | Tk::CharLiteral => literal(p),
         _ => {
             let what = match typ {
                 TypeKind::Int(_) => Expected::Tok(Tk::IntLiteral),
@@ -840,6 +830,9 @@ fn unary_op(p: &mut Parser) -> UOp {
 }
 
 
+/// ```text
+/// primary ::= literal | ident | proc_call | length_call | "(" expr ")" | primary "[" expr "]"
+/// ```
 fn primary(p: &mut Parser) -> ExprKind {
     let m = p.start();
 
@@ -865,11 +858,15 @@ fn primary(p: &mut Parser) -> ExprKind {
     base
 }
 
+/// The `"[" expr "]"` after something being indexed.
 fn index_suffix(p: &mut Parser) -> ExprKind {
     p.delimited(Tk::LSquare, Tk::RSquare, "index", expr)
         .unwrap_or_else(|_| unreachable!("the caller checked for the `[`"))
 }
 
+/// ```text
+/// proc_call ::= ident "(" expr,* ")"
+/// ```
 fn proc_call(p: &mut Parser) -> ProcCall {
     let m = p.start();
 
@@ -891,6 +888,10 @@ fn proc_call(p: &mut Parser) -> ProcCall {
     }
 }
 
+/// ```text
+/// length_call ::= "length" "(" expr ")"
+/// ```
+///
 /// `Err` if there's no `(`, which usually means that `length` was used as a name.
 fn length_call(p: &mut Parser) -> PResult<LengthCall> {
     let m = p.start();
@@ -922,17 +923,60 @@ fn ident_at(p: &mut Parser) -> Ident {
 /// literal ::= neg_int_literal | int_literal | bool_literal | char_literal | str_literal | array_lit
 /// ```
 fn literal(p: &mut Parser) -> PResult<LitKind> {
-    todo!()
+    let lit = match p.cur_stok().tok {
+        Token::Minus | Token::IntLiteral(_) => return int_lit(p),
+        Token::BoolLiteral(value) => {
+            let span = p.bump(Tk::BoolLiteral).span;
+            LitKind::Bool(BoolLit { node: p.node(span), value })
+        }
+        Token::CharLiteral(value) => {
+            let span = p.bump(Tk::CharLiteral).span;
+            LitKind::Char(CharLit { node: p.node(span), value })
+        }
+        Token::StrLiteral(value) => {
+            let span = p.bump(Tk::StrLiteral).span;
+            LitKind::Array(ArrayLitKind::String(StringLit { node: p.node(span), value }))
+        }
+        Token::BlockOpen => LitKind::Array(ArrayLitKind::Array(array_lit(p))),
+        _ => unreachable!("{} doesn't begin a literal", p.cur()),
+    };
+    Ok(lit)
 }
 
-/// Consume an int / neg int.
+/// ```text
+/// array_lit ::= "{" (expr ("," expr)* ","?)? "}"
+/// ```
+fn array_lit(p: &mut Parser) -> ArrayLit {
+    let m = p.start();
+
+    let value = p.delimited(Tk::LCurly, Tk::RCurly, "array literal", |p| {
+        let elems = List {
+            elem: EXPR,
+            sep: Tk::Comma,
+            close: [Tk::RCurly].into(),
+            shape: ListType::Trailing,
+        };
+        p.list(elems, |p| Some(expr(p)))
+    });
+
+    ArrayLit {
+        node: p.node(p.finish(m)),
+        value: value.unwrap_or_default().into(),
+    }
+}
+
+/// ```text
+/// int_lit ::= (-)* IntLiteral
+/// ```
 fn int_lit(p: &mut Parser) -> PResult<LitKind> {
     let m = p.start();
 
     let neg = p.eat(Tk::Minus);
 
     if !p.at(Tk::IntLiteral) {
-        return Err(p.expected(Expected::Tok(Tk::IntLiteral)).emit(p));
+        let what = Expected::Tok(Tk::IntLiteral);
+        let err = if at_glob_end(p) { p.missing(what) } else { p.expected(what) };
+        return Err(err.emit(p));
     }
 
     let Token::IntLiteral(value) = p.bump(Tk::IntLiteral).tok else {
@@ -951,11 +995,4 @@ fn int_lit(p: &mut Parser) -> PResult<LitKind> {
     }
 
     Ok(LitKind::Int(IntLit { node: p.node(span), value }))
-}
-
-/// ```text
-/// array_lit ::= "{" (expr ("," expr)* ","?)? "}"
-/// ```
-fn array_lit(p: &mut Parser) -> ArrayLit {
-    todo!()
 }
