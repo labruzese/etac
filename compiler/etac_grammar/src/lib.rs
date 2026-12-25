@@ -45,6 +45,19 @@ const DECL_FIRST: TokenSet = TokenSet::new(&[Tk::Identifier]);
 /// Where a statement can end.
 const STMT_FOLLOW: TokenSet = TokenSet::new(&[Tk::SemiColon, Tk::RCurly, Tk::KwElse]).union(STMT_FIRST);
 
+/// Tokens that recovery inside a statement won't skip.
+///
+/// Unlike `STMT_FOLLOW`, this leaves out the tokens that can also be part of an expression. Otherwise `a[i j]` would
+/// stop at `j` and never find the `]`.
+const STMT_RECOVERY: TokenSet = TokenSet::new(&[
+    Tk::SemiColon,
+    Tk::RCurly,
+    Tk::KwIf,
+    Tk::KwElse,
+    Tk::KwWhile,
+    Tk::KwReturn,
+]);
+
 // -------------------- SYNTAX -------------------- //
 
 const TYPE: Syntax = Syntax { what: Expected::Type, first: TYPE_FIRST };
@@ -79,6 +92,11 @@ fn skip_to_item(p: &mut Parser, also: TokenSet) -> Span {
         if p.at(Tk::LCurly) {
             p.skip_tok();
             p.skip_until([Tk::RCurly].into());
+            // a stray `)` or `]` also stops `skip_until`, but we're still inside the braces
+            while p.at_any([Tk::RParen, Tk::RBracket].into()) {
+                p.skip_tok();
+                p.skip_until([Tk::RCurly].into());
+            }
             if p.at(Tk::RCurly) {
                 p.skip_tok();
             }
@@ -133,24 +151,30 @@ pub fn program(p: &mut Parser) -> Program {
     }
 
     // definition+
+    let mut has_definition = false;
     let definitions = p.repeat(TokenSet::EMPTY, |p| {
         // report that uses must come first, but continue normally
         if p.at(Tk::KwUse) {
             if let Ok(u) = use_stmt(p) {
-                p.reject(
-                    build_err(
-                        u.span(),
-                        "`use` must come before definitions",
-                        "`use` is not allowed here",
-                    )
-                    .add_note("move this `use` to the top of the file"),
-                );
+                // junk between two `use`s was already reported, and doesn't make the second one out of order
+                if has_definition {
+                    p.reject(
+                        build_err(
+                            u.span(),
+                            "`use` must come before definitions",
+                            "`use` is not allowed here",
+                        )
+                        .add_note("move this `use` to the top of the file"),
+                    );
+                }
                 uses.push(u);
             }
             return None;
         }
 
-        Some(definition(p))
+        let def = definition(p);
+        has_definition |= !matches!(def, DefinitionKind::Error(_));
+        Some(def)
     });
 
     if definitions.is_empty() {
@@ -351,7 +375,8 @@ fn method_decl(p: &mut Parser) -> MethodDecl {
             close: ITEM_FIRST.union([Tk::LCurly, Tk::SemiColon]),
             shape: ListType::NonEmpty,
         };
-        p.list(types, |p| Some(ty(p, Sizes::Allowed)))
+        // `list` only keeps recovery from skipping the `,`, and a bad type shouldn't take the body with it
+        p.with_recovery(types.close, |p| p.list(types, |p| Some(ty(p, Sizes::Forbidden))))
     } else {
         Vec::new()
     };
@@ -372,7 +397,10 @@ fn glob_decl(p: &mut Parser) -> GlobDecl {
 
     let id = ident_at(p);
     p.bump(Tk::Colon);
-    let typ = ty(p, Sizes::Forbidden);
+    // so that a bad type doesn't take the initializer or the next item with it
+    let typ = p.with_recovery(ITEM_FIRST.union([Tk::Assign, Tk::SemiColon]), |p| {
+        ty(p, Sizes::Forbidden)
+    });
     let val = if p.at(Tk::Assign) {
         glob_init(p, &typ).ok()
     } else {
@@ -504,12 +532,20 @@ fn block(p: &mut Parser) -> Block {
 
     let mut returned = None;
     let mut return_error = None;
-    let mut post_ret_stmts = 0;
 
     let stmts = p.delimited(Tk::LCurly, Tk::RCurly, "block", |p| {
-        p.with_recovery(STMT_FOLLOW, |p| {
+        p.with_recovery(STMT_RECOVERY, |p| {
             p.repeat([Tk::RCurly].into(), |p| {
                 if p.eat(Tk::SemiColon) {
+                    return None;
+                }
+
+                // `if` takes the `else` that belongs to it, so this one doesn't. what's after it is still a statement
+                if p.at(Tk::KwElse) {
+                    p.syntax_err(p.cur_span(), "`else` without an `if`", "this doesn't belong to an `if`")
+                        .note("`else` must come right after the body of an `if`, without a `;` in between")
+                        .emit(p);
+                    p.skip_tok();
                     return None;
                 }
 
@@ -525,19 +561,20 @@ fn block(p: &mut Parser) -> Block {
                         )
                     }
                     (_, _, Some(d)) => {
-                        post_ret_stmts += 1;
                         d.span_mut().unwrap().end = s.span().end;
-                        if post_ret_stmts > 1 {
-                            d.set_message("these statements are unreachable");
-                        }
+                        d.set_message("these statements are unreachable");
                     }
-                    (_, _, _) => unreachable!(),
+                    (_, None, None) => {}
                 }
                 p.eat(Tk::SemiColon);
                 Some(s)
             })
         })
     });
+
+    if let Some(d) = return_error {
+        p.reject(d);
+    }
 
     Block {
         node: p.node(p.finish(m)),
@@ -573,7 +610,27 @@ fn stmt(p: &mut Parser) -> StmtKind {
 ///
 /// `else` binds to the nearest `if`.
 fn if_stmt(p: &mut Parser) -> IfStmt {
-    todo!()
+    let m = p.start();
+    p.bump(Tk::KwIf);
+
+    let cond = condition(p);
+    let then_branch = stmt(p);
+
+    // `if c x = 1; else ..`, the `;` would end the `if` and leave the `else` with nothing to belong to
+    if let [Tk::SemiColon, Tk::KwElse, ..] = p.rest() {
+        p.syntax_err(p.cur_span(), "unexpected `;` before `else`", "remove this `;`")
+            .emit(p);
+        p.skip_tok();
+    }
+
+    let else_branch = p.eat(Tk::KwElse).then(|| Box::new(stmt(p)));
+
+    IfStmt {
+        node: p.node(p.finish(m)),
+        cond: Box::new(cond),
+        then_branch: Box::new(then_branch),
+        else_branch,
+    }
 }
 
 /// ```text
@@ -640,7 +697,7 @@ fn decl(p: &mut Parser) -> Decl {
 
 // ---- types ----
 
-/// Whether `[expr]` dimensions are allowed. Globals must be declared unsized.
+/// Whether `[expr]` dimensions are allowed. Globals and return types must be unsized.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sizes {
     Allowed,
@@ -733,10 +790,7 @@ fn literal(p: &mut Parser) -> PResult<LitKind> {
 fn int_lit(p: &mut Parser) -> PResult<LitKind> {
     let m = p.start();
 
-    let mut neg = false;
-    while p.eat(Tk::Minus) {
-        neg.toggle();
-    }
+    let neg = p.eat(Tk::Minus);
 
     if !p.at(Tk::IntLiteral) {
         return Err(p.expected(Expected::Tok(Tk::IntLiteral)).emit(p));
