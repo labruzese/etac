@@ -549,7 +549,22 @@ fn block(p: &mut Parser) -> Block {
 /// stmt ::= if | while | return | block | assign | decls | call
 /// ```
 fn stmt(p: &mut Parser) -> StmtKind {
-    todo!()
+    match p.cur() {
+        Tk::KwIf => StmtKind::If(if_stmt(p)),
+        Tk::KwWhile => StmtKind::While(while_stmt(p)),
+        Tk::KwReturn => StmtKind::Return(return_stmt(p)),
+        Tk::LCurly => StmtKind::Block(block(p)),
+        k if k == Tk::Discard || EXPR_FIRST.contains(k) => assign_or_decl(p),
+        _ => {
+            let mut err = p.expected(Expected::Stmt);
+            if p.at_any(TYPE_FIRST) {
+                err = err.note("the name comes first in a declaration, like `x: int`");
+            }
+            let reported = err.emit(p);
+            let skipped = p.skip_until(STMT_FOLLOW);
+            StmtKind::Error(p.error_node(skipped, reported))
+        }
+    }
 }
 
 /// ```text
