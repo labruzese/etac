@@ -829,7 +829,6 @@ fn unary_op(p: &mut Parser) -> UOp {
     todo!()
 }
 
-
 /// ```text
 /// primary ::= literal | ident | proc_call | length_call | "(" expr ")" | primary "[" expr "]"
 /// ```
@@ -966,7 +965,7 @@ fn array_lit(p: &mut Parser) -> ArrayLit {
 }
 
 /// ```text
-/// int_lit ::= (-)* IntLiteral
+/// int_lit ::= "-"? IntLiteral
 /// ```
 fn int_lit(p: &mut Parser) -> PResult<LitKind> {
     let m = p.start();
@@ -975,7 +974,11 @@ fn int_lit(p: &mut Parser) -> PResult<LitKind> {
 
     if !p.at(Tk::IntLiteral) {
         let what = Expected::Tok(Tk::IntLiteral);
-        let err = if at_glob_end(p) { p.missing(what) } else { p.expected(what) };
+        let err = if at_glob_end(p) {
+            p.missing(what)
+        } else {
+            p.expected(what)
+        };
         return Err(err.emit(p));
     }
 
