@@ -120,9 +120,11 @@ impl<'s> Parser<'s> {
     pub fn cur(&self) -> Tk {
         self.toks.kinds[self.pos]
     }
-    /// Kinds of the next `N` tokens, starting with the current one. Padded with `EOF` past the end.
-    pub fn peek<const N: usize>(&self) -> [Tk; N] {
-        std::array::from_fn(|i| self.toks.kinds.get(self.pos + i).copied().unwrap_or(Tk::EOF))
+    /// Kinds of the remaining tokens, starting with the current one. Always ends with `EOF`.
+    ///
+    /// When matching on this, end the pattern with `..` unless it's meant to reach the end of the file.
+    pub fn rest(&self) -> &[Tk] {
+        &self.toks.kinds[self.pos..]
     }
     /// Is the current token `k`?
     pub fn at(&self, k: Tk) -> bool {
@@ -233,7 +235,7 @@ impl<'s> Parser<'s> {
             return Ok(());
         }
         let err = self.expected(Expected::Tok(k));
-        if self.peek::<2>()[1] == k && !self.at_any(self.recovery) {
+        if self.rest().get(1) == Some(&k) && !self.at_any(self.recovery) {
             let reported = err.note("try deleting this token").emit(self);
             self.skip_tok();
             self.bump(k);

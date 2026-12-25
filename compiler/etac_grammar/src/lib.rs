@@ -62,11 +62,11 @@ const PARAM: Syntax = Syntax { what: Expected::Param, first: DECL_FIRST };
 /// _`name(` with anything else after it is a call._
 fn at_item(p: &Parser) -> bool {
     matches!(
-        p.peek::<4>(),
+        p.rest(),
         [Tk::KwUse, ..]
             | [Tk::Identifier, Tk::Colon, ..]
             | [Tk::Identifier, Tk::LParen, Tk::RParen, ..]
-            | [Tk::Identifier, Tk::LParen, Tk::Identifier, Tk::Colon]
+            | [Tk::Identifier, Tk::LParen, Tk::Identifier, Tk::Colon, ..]
     )
 }
 
@@ -219,9 +219,9 @@ fn use_stmt(p: &mut Parser) -> PResult<Use> {
 /// definition ::= method | glob_decl
 /// ```
 fn definition(p: &mut Parser) -> DefinitionKind {
-    match p.peek() {
-        [Tk::Identifier, Tk::LParen] => DefinitionKind::Method(method(p)),
-        [Tk::Identifier, Tk::Colon] => DefinitionKind::GlobDecl(glob_decl(p)),
+    match p.rest() {
+        [Tk::Identifier, Tk::LParen, ..] => DefinitionKind::Method(method(p)),
+        [Tk::Identifier, Tk::Colon, ..] => DefinitionKind::GlobDecl(glob_decl(p)),
         _ => DefinitionKind::Error(err_item(p, Expected::Definition, [Tk::LParen, Tk::Colon].into())),
     }
 }
@@ -230,8 +230,8 @@ fn definition(p: &mut Parser) -> DefinitionKind {
 /// interface_item ::= method_decl ";"?
 /// ```
 fn interface_item(p: &mut Parser) -> InterfaceItemKind {
-    match p.peek() {
-        [Tk::Identifier, Tk::LParen] => {
+    match p.rest() {
+        [Tk::Identifier, Tk::LParen, ..] => {
             let decl = method_decl(p);
             // report a following block
             if p.at(Tk::LCurly) {
@@ -251,7 +251,7 @@ fn interface_item(p: &mut Parser) -> InterfaceItemKind {
         }
         // neither of these belong here however they're written, so skip them whole instead of also
         // reporting what's wrong inside
-        [Tk::Identifier, Tk::Colon] => {
+        [Tk::Identifier, Tk::Colon, ..] => {
             let m = p.start();
             p.bump(Tk::Identifier);
             p.bump(Tk::Colon);
@@ -264,7 +264,7 @@ fn interface_item(p: &mut Parser) -> InterfaceItemKind {
             );
             InterfaceItemKind::Error(p.error_node(span, reported))
         }
-        [Tk::KwUse, _] => {
+        [Tk::KwUse, ..] => {
             let m = p.start();
             p.bump(Tk::KwUse);
             skip_to_item(p, [Tk::SemiColon].into());
@@ -475,8 +475,8 @@ fn glob_init(p: &mut Parser, typ: &TypeKind) -> PResult<LitKind> {
 /// Like `at_item`, but right after `=`, a lone `f()` is more likely to be a call than a method, so that needs a `{` or
 /// `:` after it.
 fn at_glob_end(p: &Parser) -> bool {
-    match p.peek() {
-        [Tk::Identifier, Tk::LParen, Tk::RParen, next] => matches!(next, Tk::LCurly | Tk::Colon),
+    match p.rest() {
+        [Tk::Identifier, Tk::LParen, Tk::RParen, next, ..] => matches!(next, Tk::LCurly | Tk::Colon),
         _ => at_item(p),
     }
 }
