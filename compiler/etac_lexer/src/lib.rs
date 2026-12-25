@@ -213,16 +213,20 @@ pub enum Token {
 
 pub const MAX_INT_LITERAL: u64 = 1 << 63;
 
+pub fn int_too_large(at: Span) -> DiagBuilder {
+    build_err(
+        at,
+        "illegal integer literal: this integer literal is too large to be stored in any Eta type",
+        "this integer is too large",
+    )
+    .add_note("an `int` is 64 bits: from -9223372036854775808 to 9223372036854775807")
+}
+
 fn parse_int<'s>(lex: &mut logos::Lexer<'s, Token>) -> Result<u64, DiagBuilder> {
     // The token is all digits, so the only way this fails to parse is by not fitting.
     match lex.slice().parse::<u64>() {
         Ok(value) if value <= MAX_INT_LITERAL => Ok(value),
-        _ => Err(build_err(
-            current_span(lex),
-            "illegal integer literal: this integer literal is too large to be stored in any Eta type",
-            "this integer is too large",
-        )
-        .add_note("an `int` is 64 bits: from -9223372036854775808 to 9223372036854775807")),
+        _ => Err(int_too_large(current_span(lex))),
     }
 }
 

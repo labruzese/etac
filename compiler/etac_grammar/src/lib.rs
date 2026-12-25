@@ -688,6 +688,8 @@ fn into_target(p: &mut Parser, item: TargetItem) -> TargetKind {
     todo!()
 }
 
+const NAME_FIRST: &str = "the name comes first in a declaration, like `x: int`";
+
 /// ```text
 /// param ::= decl
 /// ```
@@ -838,14 +840,7 @@ fn int_lit(p: &mut Parser) -> PResult<LitKind> {
 
     // lexer accepts MAX_INT + 1, reject here
     if value > i64::MAX as u64 {
-        return Err(p.reject(
-            build_err(
-                span,
-                "illegal integer literal: this integer literal is too large to be stored in any Eta type",
-                "this integer is too large",
-            )
-            .add_note("an `int` is 64 bits: from -9223372036854775808 to 9223372036854775807"),
-        ));
+        return Err(p.reject(etac_lexer::int_too_large(span)))
     }
 
     Ok(LitKind::Int(IntLit { node: p.node(span), value }))
