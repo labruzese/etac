@@ -364,7 +364,7 @@ fn method_decl(p: &mut Parser) -> MethodDecl {
                 close: [Tk::RParen].into(),
                 shape: ListType::Any,
             };
-            p.list(params, |p| decl(p, Sizes::Forbidden).ok())
+            p.list(params, |p| param(p).ok())
         })
     });
 
@@ -689,19 +689,35 @@ fn into_target(p: &mut Parser, item: TargetItem) -> TargetKind {
 }
 
 /// ```text
-/// decl ::= ident ":" type
+/// param ::= decl
 /// ```
 ///
 /// `Err` if there's no name. Leaves the cursor where the name should be, for the caller to recover.
-fn decl(p: &mut Parser, sizes: Sizes) -> PResult<Decl> {
+fn param(p: &mut Parser) -> PResult<Decl> {
+    if !p.at(Tk::Identifier) {
+        let mut err = p.expected(Expected::Ident);
+        if p.at_any(TYPE_FIRST) {
+            err = err.note(NAME_FIRST);
+        }
+        return Err(err.emit(p));
+    }
+    Ok(decl(p, Sizes::Forbidden))
+}
+
+/// ```text
+/// decl ::= ident ":" type
+/// ```
+///
+/// The caller has already checked for the name.
+fn decl(p: &mut Parser, sizes: Sizes) -> Decl {
     let m = p.start();
 
-    let id = ident(p)?;
-    // carry on without the `:`, `f(a int)` still says what the type is
+    let id = ident_at(p);
+    // carry on without the `:`, `a int` still says what the type is
     let _ = p.expect(Tk::Colon);
     let typ = ty(p, sizes);
 
-    Ok(Decl { node: p.node(p.finish(m)), id, typ })
+    Decl { node: p.node(p.finish(m)), id, typ }
 }
 
 // ---- types ----
