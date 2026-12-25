@@ -29,6 +29,9 @@ impl TokenSet {
     pub const fn union(self, o: impl [const] Into<Self>) -> Self {
         Self(self.0 | o.into().0)
     }
+    pub const fn without(self, k: Tk) -> Self {
+        Self(self.0 & !Self::of(k).0)
+    }
     pub const fn contains(self, k: Tk) -> bool {
         self.0 & (1 << (k as u8)) != 0
     }
@@ -390,7 +393,9 @@ impl<'s> Parser<'s> {
             .note(format!("expected {close} to close it"));
 
         // look for closer.
-        let junk = self.skip_until(TokenSet::of(close).union(self.recovery));
+        // remove comma because we're skipping through something, these comma's aren't for the outer
+        // construct
+        let junk = self.skip_until(self.recovery.without(Tk::Comma).union([close]));
 
         if self.at(close) {
             self.syntax_err(
