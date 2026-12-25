@@ -364,7 +364,7 @@ fn method_decl(p: &mut Parser) -> MethodDecl {
                 close: [Tk::RParen].into(),
                 shape: ListType::Any,
             };
-            p.list(params, |p| Some(decl(p)))
+            p.list(params, |p| decl(p, Sizes::Forbidden).ok())
         })
     });
 
@@ -591,7 +591,7 @@ fn stmt(p: &mut Parser) -> StmtKind {
         Tk::KwWhile => StmtKind::While(while_stmt(p)),
         Tk::KwReturn => StmtKind::Return(return_stmt(p)),
         Tk::LCurly => StmtKind::Block(block(p)),
-        k @ Tk::Discard | k if EXPR_FIRST.contains(k) => assign_or_decl(p),
+        k if k == Tk::Discard || EXPR_FIRST.contains(k) => assign_or_decl(p),
         _ => {
             let mut err = p.expected(Expected::Stmt);
             if p.at_any(TYPE_FIRST) {
@@ -691,8 +691,17 @@ fn into_target(p: &mut Parser, item: TargetItem) -> TargetKind {
 /// ```text
 /// decl ::= ident ":" type
 /// ```
-fn decl(p: &mut Parser) -> Decl {
-    todo!()
+///
+/// `Err` if there's no name. Leaves the cursor where the name should be, for the caller to recover.
+fn decl(p: &mut Parser, sizes: Sizes) -> PResult<Decl> {
+    let m = p.start();
+
+    let id = ident(p)?;
+    // carry on without the `:`, `f(a int)` still says what the type is
+    let _ = p.expect(Tk::Colon);
+    let typ = ty(p, sizes);
+
+    Ok(Decl { node: p.node(p.finish(m)), id, typ })
 }
 
 // ---- types ----
@@ -769,12 +778,17 @@ fn length_call(p: &mut Parser) -> LengthCall {
 
 /// Consume an identifier the caller has already checked for.
 fn ident_at(p: &mut Parser) -> Ident {
-    todo!()
+    let SpannedToken { span, tok } = p.bump(Tk::Identifier);
+    let Token::Identifier(sym) = tok else { unreachable!() };
+    Ident { node: p.node(span), sym }
 }
 
 /// Consume an identifier, reporting if there isn't one.
 fn ident(p: &mut Parser) -> PResult<Ident> {
-    todo!()
+    match p.cur() {
+        Tk::Identifier => Ok(ident_at(p)),
+        _ => Err(p.expected(Expected::Ident).emit(p)),
+    }
 }
 
 /// Consume a literal the caller has already checked for.
