@@ -63,12 +63,10 @@ pub trait VisitorMut: Sized {
 }
 
 pub trait Visitable<'ast, V: Visitor<'ast>> {
-    #[must_use]
     fn visit(&'ast self, v: &mut V) -> ControlFlow<V::Break>;
 }
 
 pub trait VisitableMut<V: VisitorMut> {
-    #[must_use]
     fn visit(&mut self, v: &mut V) -> ControlFlow<V::Break>;
 }
 

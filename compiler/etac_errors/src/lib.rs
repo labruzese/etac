@@ -80,14 +80,14 @@ impl DiagBuilder {
                 level,
                 message,
                 span,
-                primary_label: primary_label.map(Into::into),
+                primary_label,
                 secondary_labels: Vec::new(),
                 notes: Vec::new(),
             }),
         }
     }
 
-    pub fn finish<'dcx>(self, into: &'dcx DiagCtx) {
+    pub fn finish(self, into: &DiagCtx) {
         match self.diagnostic.level {
             Level::Error => into.errc.fetch_add(1, Ordering::Relaxed),
             Level::Warning => into.warnc.fetch_add(1, Ordering::Relaxed),

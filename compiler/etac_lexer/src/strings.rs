@@ -49,7 +49,7 @@ fn finish_char(cursor: &mut Cursor, start: u32) -> (char, u32) {
     (c, cursor.loc())
 }
 
-fn parse_hex<'dcx>(cursor: &mut Cursor, open: u32) -> Result<u32, DiagBuilder> {
+fn parse_hex(cursor: &mut Cursor, open: u32) -> Result<u32, DiagBuilder> {
     if cursor.next() != Some(b'{') {
         return Err(build_err(
             Span { start: open, end: open + 2 },

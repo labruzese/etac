@@ -162,9 +162,9 @@ impl<R: etac_intern::Resolver> fmt::Display for TokenDisplay<R> {
         let name = match &self.tok {
             Token::BoolLiteral(v) => return write!(f, "BoolLiteral({v})"),
             Token::CharLiteral(v) => return write!(f, "CharLiteral({})", v.escape_default()),
-            Token::StrLiteral(v) => return write!(f, "StrLiteral({})", self.res.resolve(&v).escape_default()),
+            Token::StrLiteral(v) => return write!(f, "StrLiteral({})", self.res.resolve(v).escape_default()),
             Token::IntLiteral(v) => return write!(f, "IntLiteral({v})"),
-            Token::Identifier(v) => return write!(f, "Identifier({})", self.res.resolve(&v).escape_default()),
+            Token::Identifier(v) => return write!(f, "Identifier({})", self.res.resolve(v).escape_default()),
 
             Token::EOF => "EOF",
             Token::Error => "Error",

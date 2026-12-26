@@ -1,5 +1,5 @@
 //! The Eta grammar
-#![feature(const_trait_impl, const_convert)]
+#![feature(const_trait_impl)]
 
 use etac_ast::*;
 use etac_errors::build_err;
@@ -543,6 +543,8 @@ fn block(p: &mut Parser) -> Block {
                 let s = stmt(p);
 
                 match (&s, returned, &mut return_error) {
+                    // already has an error
+                    (StmtKind::Error(_), ..) => {}
                     (StmtKind::Return(r), None, None) => returned = Some(r.span()),
                     (_, Some(ret_span), None) => {
                         return_error = Some(
@@ -551,7 +553,7 @@ fn block(p: &mut Parser) -> Block {
                                 .add_note("`return` must be the last statement in a block"),
                         )
                     }
-                    (_, _, Some(d)) => {
+                    (.., Some(d)) => {
                         d.span_mut().unwrap().end = s.span().end;
                         d.set_message("these statements are unreachable");
                     }
@@ -605,7 +607,7 @@ fn if_stmt(p: &mut Parser) -> IfStmt {
     p.bump(Tk::KwIf);
 
     let cond = condition(p);
-    let then_branch = stmt(p);
+    let then_branch = body(p);
 
     // `if c x = 1; else ..`, the `;` would end the `if` and leave the `else` with nothing to belong to
     if let [Tk::SemiColon, Tk::KwElse, ..] = p.rest() {
@@ -614,7 +616,7 @@ fn if_stmt(p: &mut Parser) -> IfStmt {
         p.skip_tok();
     }
 
-    let else_branch = p.eat(Tk::KwElse).then(|| Box::new(stmt(p)));
+    let else_branch = p.eat(Tk::KwElse).then(|| Box::new(body(p)));
 
     IfStmt {
         node: p.node(p.finish(m)),
@@ -628,21 +630,106 @@ fn if_stmt(p: &mut Parser) -> IfStmt {
 /// while ::= "while" expr stmt
 /// ```
 fn while_stmt(p: &mut Parser) -> WhileStmt {
-    todo!()
+    let m = p.start();
+    p.bump(Tk::KwWhile);
+
+    let cond = condition(p);
+    let body = body(p);
+
+    WhileStmt {
+        node: p.node(p.finish(m)),
+        cond: Box::new(cond),
+        body: Box::new(body),
+    }
+}
+
+/// The `stmt` that an `if`, `else` or `while` runs.
+///
+/// Any statement but a `return`, that can only be written inside of a block.
+fn body(p: &mut Parser) -> StmtKind {
+    let s = stmt(p);
+    if let StmtKind::Return(r) = &s {
+        p.syntax_err(
+            r.span(),
+            "`return` outside of a block",
+            "this must be inside of a block",
+        )
+        .note("put `{` and `}` around it")
+        .emit(p);
+    }
+    s
 }
 
 /// The `expr` of an `if` or `while`.
 ///
 /// A `{` here is either an array literal or the body of a statement whose condition is missing.
 fn condition(p: &mut Parser) -> ExprKind {
-    todo!()
+    if p.at(Tk::LCurly) && !at_array_condition(p) {
+        let reported = p.missing(Expected::Expr).emit(p);
+        return ExprKind::Error(p.error_node(p.missing_tok_span(), reported));
+    }
+    // the body is likely a block, so an error in here shouldn't skip into it
+    p.with_recovery([Tk::LCurly].into(), expr)
+}
+
+/// Is the `{` at the cursor an array literal in a condition, and not the body?
+///
+/// It has to be the body if there's something in it that no expression contains, or if nothing after it could be the
+/// body instead. So this is never wrong about a valid program.
+fn at_array_condition(p: &Parser) -> bool {
+    const NOT_IN_EXPR: TokenSet = TokenSet::new(&[
+        Tk::Assign,
+        Tk::Colon,
+        Tk::SemiColon,
+        Tk::Discard,
+        Tk::KwIf,
+        Tk::KwElse,
+        Tk::KwWhile,
+        Tk::KwReturn,
+        Tk::KwUse,
+        Tk::KwInt,
+        Tk::KwBool,
+    ]);
+    const NOT_A_BODY: TokenSet = TokenSet::new(&[Tk::KwElse, Tk::SemiColon, Tk::RCurly, Tk::EOF]);
+
+    let mut open = 0;
+    for (i, &k) in p.rest().iter().enumerate() {
+        match k {
+            Tk::LParen | Tk::LSquare | Tk::LCurly => open += 1,
+            Tk::RParen | Tk::RSquare | Tk::RCurly => open -= 1,
+            k if NOT_IN_EXPR.contains(k) => return false,
+            _ => {}
+        }
+        if open == 0 {
+            return p.rest().get(i + 1).is_some_and(|&next| !NOT_A_BODY.contains(next));
+        }
+    }
+    // never closed
+    false
 }
 
 /// ```text
-/// return ::= "return" expr,* ";"?
+/// return ::= "return" expr,*
 /// ```
 fn return_stmt(p: &mut Parser) -> ReturnStmt {
-    todo!()
+    let m = p.start();
+    p.bump(Tk::KwReturn);
+
+    // a name or `{` can also start the next statement, but nothing can come after a `return` so it must be a value
+    let shape = if p.at_any(EXPR_FIRST) {
+        ListType::NonEmpty
+    } else {
+        ListType::Any
+    };
+    let values = List {
+        elem: EXPR,
+        sep: Tk::Comma,
+        close: STMT_FOLLOW.union([Tk::EOF]),
+        shape,
+    };
+    let values = p.list(values, |p| Some(expr(p)));
+
+    ReturnStmt { node: p.node(p.finish(m)), values: values.into() }
 }
 
 /// One item on the left of a `=`, before we know whether there is a `=` at all.
