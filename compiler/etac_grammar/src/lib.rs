@@ -4,7 +4,7 @@
 use etac_ast::*;
 use etac_errors::build_err;
 use etac_lexer::{SpannedToken, Token, TokenKind as Tk};
-use etac_parse::{Expected, List, ListType, PResult, Parser, Syntax, TokenSet};
+use etac_parse::{Expected, List, ListType, Marker, PResult, Parser, Syntax, TokenSet};
 use etac_source::Span;
 
 // ------------------ SETS ------------------ //
@@ -660,14 +660,102 @@ enum TargetItem {
 ///
 /// All three start the same way: parse the prefix, then let the existence of `=` decide.
 fn assign_or_decl(p: &mut Parser) -> StmtKind {
-    todo!()
+    let m = p.start();
+    let (first, first_span) = (p.cur(), p.cur_span());
+
+    let items = p.with_recovery([Tk::Assign, Tk::Comma].into(), |p| {
+        let mut items = vec![target_item(p)];
+        while p.eat(Tk::Comma) {
+            items.push(target_item(p));
+        }
+        items
+    });
+
+    // `;` is optional, so after `x = y` a line starting with `(` would be a call to `y`
+    if matches!(first, Tk::LParen | Tk::StrLiteral) {
+        p.syntax_err(
+            first_span,
+            format!("a statement can not begin with {first}"),
+            "not allowed here",
+        )
+        .emit(p);
+    }
+
+    if p.at(Tk::Assign) {
+        return StmtKind::Assign(assign(p, m, items));
+    }
+
+    if items.iter().all(|i| matches!(i, TargetItem::Decl(_))) {
+        let decls = items.into_iter().filter_map(|i| match i {
+            TargetItem::Decl(d) => Some(d),
+            _ => None,
+        });
+        return StmtKind::Decls(MultiDeclStmt { decls: decls.collect(), node: p.node(p.finish(m)) });
+    }
+
+    // a call is the only expression that's also a statement
+    let items = match <[_; 1]>::try_from(items) {
+        Ok([TargetItem::Expr(ExprKind::Call(call))]) => return StmtKind::Call(call),
+        Ok([TargetItem::Expr(ExprKind::Error(e))]) => return StmtKind::Error(e),
+        Ok(item) => item.into(),
+        Err(items) => items,
+    };
+
+    let err = match &items[..] {
+        [TargetItem::Expr(ExprKind::Id(_))] => p.missing(Expected::Set([Tk::Colon, Tk::Assign, Tk::LParen].into())),
+        [TargetItem::Expr(ExprKind::Index(_)) | TargetItem::Discard(_)] => p.missing(Expected::Tok(Tk::Assign)),
+        [_] => p.syntax_err(
+            p.finish(m),
+            "this expression is not a statement",
+            "expected a procedure call or an assignment",
+        ),
+        // `x, y: int`
+        items if items.iter().any(|i| matches!(i, TargetItem::Decl(_))) => p
+            .missing(Expected::Tok(Tk::Assign))
+            .note("without a `=`, every variable needs a type, like `x: int, y: int`"),
+        _ => p.missing(Expected::Tok(Tk::Assign)),
+    };
+    let reported = err.emit(p);
+    p.skip_until(STMT_FOLLOW);
+    StmtKind::Error(p.error_node(p.finish(m), reported))
+}
+
+/// The rest of an assignment that starts at `m`, from the `=`.
+fn assign(p: &mut Parser, m: Marker, items: Vec<TargetItem>) -> AssignStmt {
+    // before the `=` is consumed, so that this is silent if there was already an error right before it
+    let targets = items.into_iter().map(|i| into_target(p, i)).collect();
+    let eq = p.bump(Tk::Assign).span;
+
+    let values = List {
+        elem: EXPR,
+        sep: Tk::Comma,
+        close: STMT_FOLLOW.union([Tk::Assign]),
+        shape: ListType::NonEmpty,
+    };
+    let values = p.list(values, |p| Some(expr(p)));
+
+    // `a = b = 1`, or the end of `x = 1 +` is missing and this is the next statement
+    if p.at(Tk::Assign) {
+        p.syntax_err(p.cur_span(), "an assignment can only have one `=`", "unexpected `=`")
+            .label(eq, "the first one is here")
+            .emit(p);
+        p.skip_tok();
+        p.skip_until(STMT_FOLLOW);
+    }
+
+    AssignStmt { node: p.node(p.finish(m)), targets, values: values.into() }
 }
 
 /// ```text
 /// target_item ::= "_" | decl | expr
 /// ```
 fn target_item(p: &mut Parser) -> TargetItem {
-    todo!()
+    match p.rest() {
+        [Tk::Discard, ..] => TargetItem::Discard(p.bump(Tk::Discard).span),
+        // `x int` can only be a declaration without its `:`, which `decl` reports
+        [Tk::Identifier, Tk::Colon | Tk::KwInt | Tk::KwBool, ..] => TargetItem::Decl(decl(p, Sizes::Allowed)),
+        _ => TargetItem::Expr(expr(p)),
+    }
 }
 
 /// Check after the fact that an item can be assigned to.
@@ -676,7 +764,24 @@ fn target_item(p: &mut Parser) -> TargetItem {
 /// target ::= "_" | decl | ident | primary "[" expr "]"
 /// ```
 fn into_target(p: &mut Parser, item: TargetItem) -> TargetKind {
-    todo!()
+    match item {
+        TargetItem::Decl(d) => TargetKind::Decl(d),
+        TargetItem::Discard(span) => TargetKind::Discard(p.node(span)),
+        TargetItem::Expr(ExprKind::Id(id)) => TargetKind::LValue(LValueKind::Id(id)),
+        TargetItem::Expr(ExprKind::Index(index)) => TargetKind::LValue(LValueKind::Index(index)),
+        TargetItem::Expr(ExprKind::Error(e)) => TargetKind::Error(e),
+        TargetItem::Expr(e) => {
+            let reported = p
+                .syntax_err(
+                    e.span(),
+                    "can not assign to this expression",
+                    "this can't be assigned to",
+                )
+                .note("only a variable, an array element or `_` can be assigned to")
+                .emit(p);
+            TargetKind::Error(p.error_node(e.span(), reported))
+        }
+    }
 }
 
 /// ```text
