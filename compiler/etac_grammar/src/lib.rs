@@ -803,30 +803,101 @@ fn ty(p: &mut Parser, sizes: Sizes) -> TypeKind {
 }
 
 // ---- expressions ----
+//
 const EXPR: Syntax = Syntax { what: Expected::Expr, first: EXPR_FIRST };
+
+/// How tightly a prefix operator binds, tighter than any in `infix`.
+const PREFIX_BP: u8 = 7;
+
+/// The operator a token stands for between two operands, and how tightly it binds.
+///
+/// They're all left associative.
+fn infix(k: Tk) -> Option<(u8, BinOpKind)> {
+    Some(match k {
+        Tk::Lor => (1, BinOpKind::LOr),
+        Tk::Land => (2, BinOpKind::LAnd),
+        Tk::EqEq => (3, BinOpKind::Eq),
+        Tk::Neq => (3, BinOpKind::Neq),
+        Tk::Lt => (4, BinOpKind::Lt),
+        Tk::Le => (4, BinOpKind::Le),
+        Tk::Gt => (4, BinOpKind::Gt),
+        Tk::Ge => (4, BinOpKind::Ge),
+        Tk::Plus => (5, BinOpKind::Add),
+        Tk::Minus => (5, BinOpKind::Sub),
+        Tk::Star => (6, BinOpKind::Mul),
+        Tk::HMul => (6, BinOpKind::HighMul),
+        Tk::FSlash => (6, BinOpKind::Div),
+        Tk::Percent => (6, BinOpKind::Mod),
+        _ => return None,
+    })
+}
 
 /// ```text
 /// expr ::= unop expr | expr binop expr | primary
 /// ```
 pub fn expr(p: &mut Parser) -> ExprKind {
-    todo!()
+    expr_bp(p, 0)
 }
 
 /// The Pratt loop behind [`expr`]; builds `Unary` and `Binary` nodes.
 ///
-/// `negated` says the expression is the operand of a unary `-`, the one place the literal
-/// `9223372036854775808` may be written.
-///
-/// Recursion point: needs `ensure_sufficient_stack`.
-fn expr_bp(p: &mut Parser, min_bp: u8, negated: bool) -> ExprKind {
-    todo!()
+/// Stops at the first operator that binds looser than `min_bp`, that one belongs to a caller.
+fn expr_bp(p: &mut Parser, min_bp: u8) -> ExprKind {
+    let m = p.start();
+
+    let mut lhs = match p.rest() {
+        // part of the literal, the smallest `int` can't be written as the negation of another one. except in `-5[0]`,
+        // where the index binds tighter
+        [Tk::Minus, Tk::IntLiteral, next, ..] if *next != Tk::LSquare => primary(p),
+        [Tk::Minus | Tk::Bang, ..] => {
+            let op = unary_op(p);
+            let operand = Box::new(expr_bp(p, PREFIX_BP));
+            ExprKind::Unary(UnaryExpr { node: p.node(p.finish(m)), op, operand })
+        }
+        _ => primary(p),
+    };
+
+    while let Some((bp, kind)) = infix(p.cur())
+        && bp >= min_bp
+    {
+        let tok = p.cur();
+        let span = p.bump(tok).span;
+        let op = BinOp { node: p.node(span), kind };
+
+        // `&&` and `||`
+        if matches!(tok, Tk::Land | Tk::Lor) && p.at(tok) {
+            p.syntax_err(p.cur_span(), format!("unexpected second {tok}"), "remove this")
+                .note(format!("a single {tok} already short-circuits"))
+                .emit(p);
+            p.skip_tok();
+        }
+
+        // `+ 1` so that another operator that binds the same ends the rhs, `a - b - c` is `(a - b) - c`
+        let rhs = expr_bp(p, bp + 1);
+        lhs = ExprKind::Binary(BinaryExpr {
+            node: p.node(p.finish(m)),
+            op,
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+        });
+    }
+    lhs
 }
 
+/// Consume a prefix operator the caller has already checked for.
+///
 /// ```text
 /// unop ::= "-" | "!"
 /// ```
 fn unary_op(p: &mut Parser) -> UOp {
-    todo!()
+    let tok = p.cur();
+    let kind = match tok {
+        Tk::Minus => UOpKind::Neg,
+        Tk::Bang => UOpKind::Not,
+        _ => unreachable!("{tok} isn't a prefix operator"),
+    };
+    let span = p.bump(tok).span;
+    UOp { node: p.node(span), kind }
 }
 
 /// ```text
