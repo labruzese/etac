@@ -1,0 +1,12 @@
+[package]
+name = "etac"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+etac_driver.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true

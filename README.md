@@ -18,14 +18,12 @@ cargo build --release
 ## Usage
 
 ```sh
-etac [--dlex] [--dparse] [-s <dir>] [-l <dir>] <files...>
+etac [--dlex] [--dparse] [-l <dir>] <files...>
 ```
 
 - `--dlex` — print the tokens of every file that gets lexed
 - `--dparse` — print the syntax tree of every file that gets parsed, as an
   S-expression followed by the source each node spans
-- `-s`, `--sourcepath <dir>` — where to resolve relative source paths
-  (default: the current directory)
 - `-l`, `--libpath <dir>` — where to find `.eti` interface files
   (default: the current directory)
 
