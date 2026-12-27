@@ -6,6 +6,7 @@ use etac_source::Span;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 mod macros;
+pub mod pretty;
 pub mod visit;
 pub mod walk;
 

@@ -1,0 +1,4 @@
+// The lexer already reported this one, so the parser stays quiet about it.
+f() {
+    x: int = '\q'    //~ unknown escape
+}

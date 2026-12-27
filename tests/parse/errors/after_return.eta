@@ -1,0 +1,5 @@
+f(): int {
+    return 1
+    x: int = 2
+//~ ^^^^^^^^^^ this statement is unreachable
+}

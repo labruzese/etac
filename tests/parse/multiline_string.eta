@@ -1,0 +1,5 @@
+f() {
+    s: int[] =     //= s: int[] = "Hello\nWorld"
+"Hello
+World"
+}

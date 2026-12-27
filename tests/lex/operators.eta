@@ -1,0 +1,9 @@
+// The longest operator wins, and spaces don't matter.
+a+-b      //= a + - b
+!-x       //= ! - x
+--x       //= - - x
++++       //= + + +
+a *>> b   //= a *>> b
+a*>>b     //= a *>> b
+a % b     //= a % b
+=====     //= == == =

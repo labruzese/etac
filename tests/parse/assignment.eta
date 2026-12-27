@@ -1,0 +1,22 @@
+f(x: int, y: bool, z: int[]) {
+    x = 0                //= x = 0
+    x = (0)              //= x = 0
+    y = true             //= y = true
+    z = {1, 2, 3}        //= z = {1, 2, 3}
+    x = g()              //= x = g()
+
+    // Declaring the target.
+    n: int = 2;          //= n: int = 2
+    s: int[] = "Hello"   //= s: int[] = "Hello"
+
+    // Several at once, in any combination.
+    x, n = swap(x, n)           //= x, n = swap(x, n)
+    b: bool, i: int = f(x);     //= b: bool, i: int = f(x)
+    c: int, x, d: int = 1, 2    //= c: int, x, d: int = 1, 2
+    z[0], y = 3, true           //= z[0], y = 3, true
+
+    // Ignoring a value.
+    _ = h()              //= _ = h()
+    _, _, _ = g()        //= _, _, _ = g()
+    _, q': int = h()     //= _, q': int = h()
+}

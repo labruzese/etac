@@ -1,0 +1,20 @@
+f(x: int, y: int[], b: bool): int, bool {
+    x = -x          //= x = -x
+    x = -i()        //= x = -i()
+    x = -'a'        //= x = -'a'
+    b = !true       //= b = !true
+
+    // They nest, and bind tighter than any other operator but looser than an index.
+    x = - -x        //= x = -(-x)
+    b = !!b         //= b = !(!b)
+    x = -y[0]       //= x = -y[0]
+    x = -x + 1      //= x = (-x) + 1
+
+    // A `-` right before a number is part of it, so that the smallest `int` can be written.
+    x = -0          //= x = -0
+    x = - -1        //= x = -(-1)
+    x = -(1)        //= x = -(1)
+    x = -9223372036854775808   //= x = -9223372036854775808
+
+    return ---x, !!!b   //= return -(-(-x)), !(!(!b))
+}

@@ -1,0 +1,24 @@
+// Only the first bad escape of a literal is reported, and the literal is an error as a whole.
+    "\q"
+//~  ^^ unknown escape: '\q'
+//= <error>
+    "\ \ \ "
+//~  ^^ unknown escape: '\ '
+    "\x"
+//~  ^^ expected '{' after '\x'
+    "\x{}"
+//~  ^^^ empty unicode escape
+    "Hello, Worl\x{64"
+//~             ^^^^^ unterminated unicode escape
+
+// Not a codepoint.
+    "This is not a Unicode char: \x{ffffff}"
+//~                                 ^^^^^^ unicode escape out of range
+    "\x{110000}"
+//~     ^^^^^^ unicode escape out of range
+
+// Half of a surrogate pair isn't a character.
+    '\x{D800}'
+//~  ^^^^^^^^ invalid unicode escape
+    "\x{D800}"
+//~  ^^^^^^^^ invalid unicode escape

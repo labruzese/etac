@@ -1,0 +1,18 @@
+f(i: int, j: int) {
+    // Sizes are given from the outermost array in.
+    a: int[][]           //= a: int[][]
+    b: int[i][]          //= b: int[i][]
+    d: int[3][j + 1]     //= d: int[3][j + 1]
+
+    // A `,` after the last element is fine.
+    e: bool[] = {}       //= e: bool[] = {}
+    g: int[] = {2,}      //= g: int[] = {2}
+    h: int[] = {72,101,108,}     //= h: int[] = {72, 101, 108}
+    k: int[][] = {{1, 0}, {0, 1}}    //= k: int[][] = {{1, 0}, {0, 1}}
+
+    // Whether a sized array can have a value is up to the type checker.
+    l: int[3] = {1, 2, 3}    //= l: int[3] = {1, 2, 3}
+
+    s: int[] = "Hello" + {13, 10}    //= s: int[] = "Hello" + {13, 10}
+    n: int = length(s)               //= n: int = length(s)
+}

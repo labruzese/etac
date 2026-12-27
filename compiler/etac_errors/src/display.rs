@@ -105,9 +105,7 @@ impl DiagCtx {
     pub fn emit_with_options(self, source_map: &SourceMap, out: &mut dyn Write, color: bool, compact: bool) -> bool {
         let has_errors = self.has_errors();
         let mut cache = DiagCache::new(source_map);
-        let mut diagnostics = self.diagnostics.into_inner().unwrap();
-        diagnostics.sort_by_key(|d| d.span.map(|s| s.start));
-        for diag in &diagnostics {
+        for diag in &self.into_diagnostics() {
             let _ = make_report(source_map, diag, color, compact).write(&mut cache, &mut *out);
         }
         has_errors

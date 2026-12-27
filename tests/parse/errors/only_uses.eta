@@ -1,0 +1,3 @@
+use io
+use conv;
+//~      ^ a program must contain at least one definition

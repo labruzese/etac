@@ -1,0 +1,10 @@
+// A global can't have any sizes.
+    x: int[4];
+//~       ^^^ an array size is not allowed here
+
+f() {
+    y: bool[][1]
+//~          ^^^ an array size can not follow an unsized dimension
+    z: bool[][1][]
+//~          ^^^ an array size can not follow an unsized dimension
+}

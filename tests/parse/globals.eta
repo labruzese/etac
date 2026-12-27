@@ -1,0 +1,15 @@
+count: int = 42          //= count: int = 42
+flag: bool = true;       //= flag: bool = true
+letter: int = 'a'        //= letter: int = 'a'
+data: int[]              //= data: int[]
+deep: int[][][][][][];   //= deep: int[][][][][][]
+
+f() {}
+
+// They can go anywhere between methods, and there can be a `-` in front of a number.
+n: int = -1              //= n: int = -1
+min: int = -9223372036854775808      //= min: int = -9223372036854775808
+g() {}
+
+// Finding duplicates is up to the type checker.
+count: int = 42          //= count: int = 42

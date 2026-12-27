@@ -1,0 +1,22 @@
+f(a: int, b: int, c: int, d: bool, e: bool) {
+    // From loosest to tightest: `|`, `&`, `== !=`, `< <= > >=`, `+ -`, `* *>> / %`.
+    x = d | e & a + b * c < a - b / c == d != e
+//= x = d | (e & ((((a + (b * c)) < (a - (b / c))) == d) != e))
+    x = d & e | d & !e      //= x = (d & e) | (d & (!e))
+    x = a < b == b >= a     //= x = (a < b) == (b >= a)
+    x = a <= b != b > a     //= x = (a <= b) != (b > a)
+    x = a - b *>> c         //= x = a - (b *>> c)
+    x = a % b + c           //= x = (a % b) + c
+
+    // Operators that bind the same group from the left.
+    x = a < b < c           //= x = (a < b) < c
+    x = a - b - c           //= x = (a - b) - c
+    x = a / b * c           //= x = (a / b) * c
+
+    // Parentheses win over all of it.
+    x = (d | e) & (e | d)   //= x = (d | e) & (e | d)
+    x = (a + b) * (a - b)   //= x = (a + b) * (a - b)
+    x = a - (b - c)         //= x = a - (b - c)
+    x = ((1 + 2) * (3 + 4)) / ((5 - 6) * (7 - 8))
+//= x = ((1 + 2) * (3 + 4)) / ((5 - 6) * (7 - 8))
+}

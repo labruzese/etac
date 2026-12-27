@@ -1,0 +1,7 @@
+// Math operations
+add(a: int, b: int): int         //= add(a: int, b: int): int
+divide(a: int, b: int): int, int //= divide(a: int, b: int): int, int
+noop()                           //= noop()
+print(str: int[])                //= print(str: int[])
+readln() : int[]                 //= readln(): int[]
+matrix(m: int[][]): int[][];     //= matrix(m: int[][]): int[][]

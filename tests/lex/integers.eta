@@ -1,0 +1,11 @@
+// A leading zero is a number of its own, and letters end a number.
+00                    //= 0 0
+01                    //= 0 1
+x:bool = 4all         //= x : bool = 4 all
+
+9223372036854775807   //= 9223372036854775807
+// Only valid after a `-`, but that's up to the parser.
+9223372036854775808   //= 9223372036854775808
+
+12393498732984798273498          //~ integer literal is too large
+1000000000000000000000000000000  //~ integer literal is too large

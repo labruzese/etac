@@ -1,0 +1,22 @@
+// Without a return type it's a procedure.
+nothing(x: int) {        //= nothing(x: int)
+    return               //= return
+}
+
+identity(x: int): int {  //= identity(x: int): int
+    return x             //= return x
+}
+
+triple(x: int, y: int[][]): int, bool, int[] {   //= triple(x: int, y: int[][]): int, bool, int[]
+    return x, true, y[0]     //= return x, true, y[0]
+}
+
+// That this returns too much is up to the type checker.
+h() {
+    return 1             //= return 1
+}
+
+x'y(a_b: int, c'd: int): int {   //= x'y(a_b: int, c'd: int): int
+    x'_1: int = a_b + c'd        //= x'_1: int = a_b + c'd
+    return x'_1
+}

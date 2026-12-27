@@ -40,13 +40,46 @@ etac --dparse examples/fibonacci.eta
 ## Tests
 
 ```sh
-cargo test --workspace
+cargo test                               # everything
+cargo test --test suite parse/errors     # only the files with this in their name
 ```
 
-Most lexer and parser tests are `expect-test` snapshots of the `--dlex` and
-`--dparse` output; run with `UPDATE_EXPECT=1` to rewrite them after an
-intentional change. `etac_parse/tests/reference.rs` checks that the parser
-accepts and rejects the same files as the course's reference parser.
+Tests are `.eta` and `.eti` files in `tests/`, with what to expect written in their comments. To add one, add a file.
+
+`//=` is how the code on a line is read, with the grouping made explicit:
+
+```
+x = a + b * c            //= x = a + (b * c)
+if a if b f() else g()   //= if a { if b { f() } else { g() } }
+```
+
+- It's about whatever starts on that line: a `use`, a global, the signature of a method, or a statement along with
+  everything inside of it. If several do, they're separated by `; `.
+- An operator inside of another one has parentheses, the body of an `if` or `while` has braces, and code that couldn't
+  be parsed is `<error>`.
+- In `tests/lex` it's the tokens that start on that line, separated by spaces: `4all  //= 4 all`.
+
+`//~` is an error on that line. The text has to be part of the error's message:
+
+```
+x: int = '\q'            //~ unknown escape
+```
+
+- Every error needs one, so a file without any has to compile.
+- Labels and notes aren't checked.
+
+Either one can go on the line below instead. There, `^^^` marks exactly the code that a `//~` points at. Something that's
+missing gets a single `^` where it should have been:
+
+```
+    x = 1 + ;
+//~        ^ expected an expression
+```
+
+When a test fails it prints what to write if the new behavior is the right one. Nothing updates the files for you.
+
+Every file is also cut off after each character, to check that the compiler never panics and that printing a tree and
+parsing it again changes nothing.
 
 ## Layout
 

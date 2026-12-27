@@ -1,0 +1,5 @@
+if true {}       //~ expected a method or global definition, found `if`
+f() {}
+while true {}    //~ expected a method or global definition, found `while`
+g() {}
+return           //~ expected a method or global definition, found `return`

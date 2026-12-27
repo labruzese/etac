@@ -1,0 +1,5 @@
+// `__` is two `_`s and not a name.
+f() {
+    __ = g()
+//~  ^ expected `=`
+}

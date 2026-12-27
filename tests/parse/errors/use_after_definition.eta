@@ -1,0 +1,3 @@
+f() {
+}
+use io           //~ `use` must come before definitions

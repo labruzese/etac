@@ -1,0 +1,23 @@
+"\t"        //= "\t"
+'\t'        //= '\t'
+'\"'        //= '"'
+"say \"hi\"!"  //= "say \"hi\"!"
+'\0'        //= '\0'
+'\r'        //= '\r'
+"\0\r"      //= "\0\r"
+
+// By codepoint, in either case and with any number of zeros in front.
+"Hello, Worl\x{64}!"  //= "Hello, World!"
+'\x{64}'    //= 'd'
+"Hello, Worl\x{b5}!"  //= "Hello, Worlµ!"
+'\x{B5}'    //= 'µ'
+'\x{0a}'    //= '\n'
+"\x{0a}"    //= "\n"
+'\x{10FFFF}'  //= '\x{10ffff}'
+
+// Anything else stands for itself. Only what you couldn't see is printed as an escape.
+'é'         //= 'é'
+"éç"        //= "éç"
+'😀'        //= '😀'
+'🅰'         //= '🅰'
+"Hello 😀 World"  //= "Hello 😀 World"

@@ -1,0 +1,13 @@
+x'        //= x'
+a'b       //= a'b
+x'_1      //= x'_1
+q'r's     //= q'r's
+
+// Starting with a keyword doesn't make it one.
+integer: int = 0      //= integer : int = 0
+boolean: bool = true  //= boolean : bool = true
+uses                  //= uses
+iff                   //= iff
+whileLoop             //= whileLoop
+returning             //= returning
+lengths               //= lengths

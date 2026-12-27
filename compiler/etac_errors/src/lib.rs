@@ -55,6 +55,23 @@ impl DiagCtx {
     pub fn has_errors(&self) -> bool {
         self.errc.load(Ordering::Relaxed) > 0
     }
+
+    /// Every diagnostic, in source order.
+    pub fn into_diagnostics(self) -> Vec<Diag> {
+        let mut diagnostics = self.diagnostics.into_inner().unwrap();
+        diagnostics.sort_by_key(|d| d.span.map(|s| s.start));
+        diagnostics
+    }
+}
+
+impl Diag {
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+    /// The code it's about. `None` if it isn't about any in particular.
+    pub fn span(&self) -> Option<Span> {
+        self.span
+    }
 }
 
 pub fn build_err_global(message: impl Into<Box<str>>) -> DiagBuilder {

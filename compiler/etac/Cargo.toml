@@ -8,5 +8,21 @@ authors.workspace = true
 etac_driver.workspace = true
 clap.workspace = true
 
+[dev-dependencies]
+etac_ast.workspace = true
+etac_errors.workspace = true
+etac_grammar.workspace = true
+etac_intern.workspace = true
+etac_lexer.workspace = true
+etac_parse.workspace = true
+etac_session.workspace = true
+etac_source.workspace = true
+libtest-mimic.workspace = true
+
+# runs the files in `tests/` at the root of the workspace
+[[test]]
+name = "suite"
+harness = false
+
 [lints]
 workspace = true

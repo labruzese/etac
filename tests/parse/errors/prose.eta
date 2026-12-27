@@ -1,0 +1,4 @@
+=========================================================  //~ expected a method or global definition, found `==`
+= This is a beautiful document heading, not a program,  =
+= so there's one error about it and not one per word    =
+=========================================================

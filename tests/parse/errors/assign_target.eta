@@ -1,0 +1,18 @@
+f(x: int) {
+    (x) = 5
+//~ ^ a statement can not begin with `(`
+}
+
+g() {
+    "hello"[0] = 5
+//~ ^^^^^^^ a statement can not begin with a string literal
+    _[0] = true
+//~  ^ expected `=`
+}
+
+// At the start of a statement a `{` is always a block.
+h() {
+    {1,2,3}[0] = 5
+//~       ^ expected `=`
+//~        ^ expected a statement, found `[`
+}

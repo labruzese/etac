@@ -1,0 +1,5 @@
+f() {
+    length: int = 5
+//~       ^ expected `(`, found `:`
+    x: int = 5   //= x: int = 5
+}

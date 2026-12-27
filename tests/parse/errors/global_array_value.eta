@@ -1,0 +1,8 @@
+    x: int[] = "whoops";
+//~          ^^^^^^^^^^ a global array can not be initialized
+    y: bool[] = {true, false,};
+//~           ^^^^^^^^^^^^^^^^ a global array can not be initialized
+
+f(x: int): int {     //= f(x: int): int
+    return x
+}
