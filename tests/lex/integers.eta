@@ -4,7 +4,7 @@
 x:bool = 4all         //= x : bool = 4 all
 
 9223372036854775807   //= 9223372036854775807
-// Only valid after a `-`, but that's up to the parser.
+// Only valid after a `-`, but deferred to the parser.
 9223372036854775808   //= 9223372036854775808
 
 12393498732984798273498          //~ integer literal is too large
