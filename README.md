@@ -18,23 +18,21 @@ cargo build --release
 ## Usage
 
 ```sh
-etac [--dlex] [--dparse] [-l <dir>] <files...>
+etac [-l <dir>] <files...>
 ```
 
-- `--dlex` — print the tokens of every file that gets lexed
-- `--dparse` — print the syntax tree of every file that gets parsed, as an
-  S-expression followed by the source each node spans
 - `-l`, `--libpath <dir>` — where to find `.eti` interface files
-  (default: the current directory)
+  (default: the current directory). This has no effect yet, since `use`s are
+  parsed but not resolved
 
-`.eta` files are parsed as programs and `.eti` files as interfaces. The dumps
-go to stdout and diagnostics to stderr; the exit status is non-zero if any
-error was reported.
+`.eta` files are parsed as programs and `.eti` files as interfaces. Diagnostics
+go to stderr, and the exit status is non-zero if any error was reported. There
+is no other output yet: a file without errors prints nothing.
 
 Example:
 
 ```sh
-etac --dparse examples/fibonacci.eta
+etac examples/fibonacci.eta
 ```
 
 ## Tests
@@ -85,26 +83,25 @@ parsing it again changes nothing.
 
 The workspace lives under `compiler/`:
 
-- `etac` — the binary
-- `etac_cli` — command line flags
+- `etac` — the binary and its command line flags, and the test suite
 - `etac_driver` — runs the phases over the files named on the command line
-- `etac_session` — state shared by a whole compilation: sources and interned
-  strings
+- `etac_session` — state shared by a whole compilation: sources, interned
+  strings and node ids
 - `etac_source` — the source map, file ids and spans
 - `etac_intern` — string interning
 - `etac_errors` — diagnostics: building, collecting and rendering them
-- `etac_resolve` — finding source and interface files on disk
+- `etac_resolve` — finding and reading files on disk
 - `etac_lexer` — tokens and the lexer
-- `etac_stack` — lets recursion go as deep as the program being compiled does
-- `etac_ast` — the syntax tree, its visitors and its printers
-- `etac_parse` — the hand-written recursive descent parser
-- `etac_frontend` — lexes and parses whole files, with hooks for the debug
-  dumps
-- `etac_debug` — support code for the tests
+- `etac_ast` — the syntax tree, its visitors and its pretty printer
+- `etac_macros` — the derive macro for syntax tree nodes
+- `etac_parse` — the parser's machinery: token sets, lookahead, error reporting
+  and recovery
+- `etac_grammar` — the Eta grammar, as a hand-written recursive descent parser
+  built on `etac_parse`
 
 ## Status
 
-Lexing and parsing are complete; type checking is in progress.
+Lexing and parsing are complete; type checking is not implemented yet.
 
 ## Acknowledgments
 This uses resources (the Eta language specification, example programs, and test
