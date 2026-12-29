@@ -33,3 +33,4 @@ etac_parse		= { path = "compiler/etac_parse" }
 etac_macros		= { path = "compiler/etac_macros" }
 etac_grammar		= { path = "compiler/etac_grammar" }
 etac_driver		= { path = "compiler/etac_driver" }
+etac_typck		= { path = "compiler/etac_typck" }
