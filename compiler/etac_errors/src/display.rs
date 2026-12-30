@@ -81,7 +81,10 @@ impl<'sm> ariadne::Cache<FileId> for DiagCache<'sm> {
     type Storage = &'sm str;
 
     fn fetch(&mut self, id: &FileId) -> Result<&ariadne::Source<&'sm str>, impl std::fmt::Debug> {
-        let file = self.map.get_file(*id).ok_or_else(|| format!("unknown file id {}", id.index()))?;
+        let file = self
+            .map
+            .get_file(*id)
+            .ok_or_else(|| format!("unknown file id {}", id.index()))?;
         Ok::<_, String>(
             self.sources
                 .entry(*id)

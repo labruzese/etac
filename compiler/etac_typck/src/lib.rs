@@ -1,5 +1,3 @@
 pub mod types;
 
-pub struct Checker {
-
-}
+pub struct Checker {}

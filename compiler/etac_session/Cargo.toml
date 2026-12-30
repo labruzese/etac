@@ -8,7 +8,7 @@ authors.workspace = true
 etac_ast.workspace 	     = true
 etac_source.workspace 	     = true
 etac_intern.workspace 	     = true
-etac_typck.workspace	     = true
+elsa.workspace = true
 
 [lints]
 workspace = true

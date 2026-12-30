@@ -4,7 +4,7 @@ use etac_errors::{DiagBuilder, DiagCtx, build_err_global};
 use etac_lexer::Lexer;
 use etac_parse::Parser;
 use etac_resolve::ResolveContext;
-use etac_session::Session;
+use etac_session::{ParsedKind, Session};
 use std::{
     io::Write,
     path::{Path, PathBuf},
@@ -49,6 +49,8 @@ pub fn run(config: Config, out: &mut dyn Write) -> bool {
         }
     }
 
+    let session = session.into_typck();
+
     dcx.emit(session.source_map(), out)
 }
 
@@ -67,10 +69,16 @@ fn parse_file(session: &Session, resolve: &ResolveContext, dcx: &DiagCtx, path_s
 
     let toks = Lexer::new(file, session.interner()).lex(dcx);
     let mut p = Parser::new(dcx, session.node_ids(), toks);
-    // there's no later phase to hand the tree to yet
+
     match kind {
-        FileKind::Program => drop(etac_grammar::program(&mut p)),
-        FileKind::Interface => drop(etac_grammar::interface(&mut p)),
+        FileKind::Program => {
+            let program = etac_grammar::program(&mut p);
+            session.finish_parse(id, ParsedKind::Program(program));
+        }
+        FileKind::Interface => {
+            let interface = etac_grammar::interface(&mut p);
+            session.finish_parse(id, ParsedKind::Interface(interface));
+        }
     }
     Ok(())
 }
