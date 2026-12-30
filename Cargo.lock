@@ -311,6 +311,10 @@ dependencies = [
 [[package]]
 name = "etac_typck"
 version = "0.1.0"
+dependencies = [
+ "etac_errors",
+ "etac_session",
+]
 
 [[package]]
 name = "fnv"
