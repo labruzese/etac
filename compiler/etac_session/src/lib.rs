@@ -1,6 +1,7 @@
 use etac_ast::NodeIdGen;
 use etac_intern::{Interner, ResolverImpl};
 use etac_source::SourceMap;
+use etac_typck::Checker;
 
 mod sealed {
     pub trait Sealed {}
@@ -25,6 +26,7 @@ pub struct Parse {
 
 pub struct Typck {
     resolver: ResolverImpl,
+    checkers: Box<[Checker]>,
 }
 
 impl Default for Session<Parse> {
@@ -51,9 +53,13 @@ impl Session<Parse> {
     }
 
     pub fn into_typck(self) -> Session<Typck> {
+        let fc = self.source_map.file_count();
         Session {
             source_map: self.source_map,
-            state: Typck { resolver: self.state.interner.into_resolver() },
+            state: Typck { 
+                resolver: self.state.interner.into_resolver(),
+                checkers: Vec::with_capacity(fc).into_boxed_slice(),
+            },
         }
     }
 }

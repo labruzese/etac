@@ -298,6 +298,7 @@ dependencies = [
  "etac_ast",
  "etac_intern",
  "etac_source",
+ "etac_typck",
 ]
 
 [[package]]

@@ -7,10 +7,24 @@ use std::{
     sync::Mutex,
 };
 
-pub type Span = Range<u32>;
-pub type LocalSpan = (FileId, Range<u32>);
+/// Dense index, assigned 0, 1, 2, ... in the order files are added.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FileId(u32);
 
-pub type FileId = usize;
+impl FileId {
+    pub const DUMMY: Self = FileId(u32::MAX);
+
+    fn from_index(index: usize) -> Self {
+        Self(u32::try_from(index).expect("too many source files"))
+    }
+
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+pub type Span = Range<u32>;
+pub type LocalSpan = (FileId, Span);
 
 pub struct SourceFile {
     pub path: Box<Path>,
@@ -46,6 +60,10 @@ impl SourceMap {
         Self::default()
     }
 
+    pub fn file_count(&self) -> usize {
+        self.sources.len()
+    }
+
     /// Add a file, or get its id if `path` was already added.
     ///
     /// `path` doesn't have to exist. If it does, it should be canonical.
@@ -64,7 +82,7 @@ impl SourceMap {
             .and_then(|e| e.checked_add(1)) // gap so EOF never equals the next file's start
             .expect("source map address space exhausted");
 
-        let id = self.sources.len();
+        let id = FileId::from_index(self.sources.len());
 
         index.by_path.insert(path.clone(), id);
         self.sources
@@ -74,7 +92,7 @@ impl SourceMap {
     }
 
     pub fn get_file(&self, fid: FileId) -> Option<&SourceFile> {
-        self.sources.get(fid)
+        self.sources.get(fid.index())
     }
 
     pub fn get_file_by_path(&self, path: &Path) -> Option<&SourceFile> {
@@ -97,7 +115,7 @@ impl SourceMap {
         );
 
         let local = Range { start: span.start - file.start, end: span.end - file.start };
-        (index, local)
+        (FileId::from_index(index), local)
     }
 
     fn sources_binary_search(&self, mut f: impl FnMut(&SourceFile) -> Ordering) -> Result<usize, usize> {

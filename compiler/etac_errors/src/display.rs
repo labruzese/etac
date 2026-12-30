@@ -27,7 +27,7 @@ fn make_report(
 
     // ariadne wants a span for every report, but never looks up the one of a report without labels. there might not be
     // any file to point at, so don't localize a made up one
-    let at = diag.span.map_or((0, 0..0), localize);
+    let at = diag.span.map_or((FileId::DUMMY, 0..0), localize);
 
     let mut report = Report::build(kind, at.clone())
         .with_config(
@@ -81,7 +81,7 @@ impl<'sm> ariadne::Cache<FileId> for DiagCache<'sm> {
     type Storage = &'sm str;
 
     fn fetch(&mut self, id: &FileId) -> Result<&ariadne::Source<&'sm str>, impl std::fmt::Debug> {
-        let file = self.map.get_file(*id).ok_or_else(|| format!("unknown file id {id}"))?;
+        let file = self.map.get_file(*id).ok_or_else(|| format!("unknown file id {}", id.index()))?;
         Ok::<_, String>(
             self.sources
                 .entry(*id)
