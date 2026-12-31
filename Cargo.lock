@@ -226,6 +226,7 @@ dependencies = [
  "etac_parse",
  "etac_resolve",
  "etac_session",
+ "etac_typck",
 ]
 
 [[package]]
@@ -295,9 +296,6 @@ dependencies = [
 name = "etac_session"
 version = "0.1.0"
 dependencies = [
- "elsa",
- "etac_ast",
- "etac_intern",
  "etac_source",
 ]
 
@@ -313,7 +311,10 @@ name = "etac_typck"
 version = "0.1.0"
 dependencies = [
  "etac_errors",
+ "etac_intern",
+ "etac_parse",
  "etac_session",
+ "etac_source",
 ]
 
 [[package]]

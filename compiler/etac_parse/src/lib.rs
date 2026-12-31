@@ -7,8 +7,10 @@ use etac_source::Span;
 use std::fmt;
 
 mod report;
+mod state;
 
 pub use report::{Expected, PResult, Reported, SyntaxErr};
+pub use state::{Parse, Parsed, ParsedKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TokenSet(u64);

@@ -13,7 +13,7 @@ use etac_ast::{AstNode, GlobDecl, Interface, MethodDecl, Program, StmtKind, Use,
 use etac_errors::DiagCtx;
 use etac_intern::Interner;
 use etac_lexer::{Lexer, Token};
-use etac_parse::Parser;
+use etac_parse::{Parse, Parser};
 use etac_session::Session;
 use etac_source::Span;
 use libtest_mimic::{Arguments, Trial};
@@ -96,7 +96,7 @@ struct Error {
 }
 
 fn compile(source: &str, phase: Phase, kind: FileKind) -> Output {
-    let session = Session::default();
+    let session = Session::<Parse>::default();
     let dcx = DiagCtx::new();
     let sources = session.source_map();
     let file = sources.get_file(sources.add_file("test".into(), source)).unwrap();

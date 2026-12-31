@@ -85,8 +85,8 @@ The workspace lives under `compiler/`:
 
 - `etac` — the binary and its command line flags, and the test suite
 - `etac_driver` — runs the phases over the files named on the command line
-- `etac_session` — state shared by a whole compilation: sources, interned
-  strings and node ids
+- `etac_session` — what a whole compilation shares: its sources, and the state of
+  the current phase, which that phase's crate defines
 - `etac_source` — the source map, file ids and spans
 - `etac_intern` — string interning
 - `etac_errors` — diagnostics: building, collecting and rendering them

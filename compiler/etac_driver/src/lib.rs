@@ -2,9 +2,10 @@
 
 use etac_errors::{DiagBuilder, DiagCtx, build_err_global};
 use etac_lexer::Lexer;
-use etac_parse::Parser;
+use etac_parse::{Parse, ParsedKind, Parser};
 use etac_resolve::ResolveContext;
-use etac_session::{ParsedKind, Session};
+use etac_session::Session;
+use etac_typck::Typck;
 use std::{
     io::Write,
     path::{Path, PathBuf},
@@ -40,7 +41,7 @@ impl FileKind {
 pub fn run(config: Config, out: &mut dyn Write) -> bool {
     let Config { lib_root, files } = config;
     let resolve = ResolveContext::new(lib_root);
-    let session = Session::default();
+    let session = Session::<Parse>::default();
     let dcx = DiagCtx::new();
 
     for path_str in &files {
@@ -49,13 +50,18 @@ pub fn run(config: Config, out: &mut dyn Write) -> bool {
         }
     }
 
-    let session = session.into_typck();
+    let session = session.advance(Typck::new);
 
     dcx.emit(session.source_map(), out)
 }
 
 /// `Err` means the file couldn't be loaded. Errors inside of it are reported to `dcx`.
-fn parse_file(session: &Session, resolve: &ResolveContext, dcx: &DiagCtx, path_str: &str) -> Result<(), DiagBuilder> {
+fn parse_file(
+    session: &Session<Parse>,
+    resolve: &ResolveContext,
+    dcx: &DiagCtx,
+    path_str: &str,
+) -> Result<(), DiagBuilder> {
     let kind = FileKind::of(path_str)?;
     let (path, source) = resolve.read_source(path_str)?;
 
