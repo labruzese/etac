@@ -12,7 +12,7 @@ struct Args {
 
     /// The `.eta` programs and `.eti` interfaces to compile
     #[arg(required = true)]
-    files: Vec<String>,
+    files: Vec<PathBuf>,
 }
 
 fn main() -> ExitCode {

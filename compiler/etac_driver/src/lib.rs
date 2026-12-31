@@ -1,21 +1,22 @@
 //! Runs the phases of the compiler over the files it's given.
 
-use etac_errors::{DiagBuilder, DiagCtx, build_err_global};
+use etac_ast::{AstNode, visit::Visitor};
+use etac_errors::{DiagBuilder, DiagCtx, build_err, build_err_global};
 use etac_lexer::Lexer;
-use etac_intern::Resolver;
 use etac_parse::{Parse, ParsedKind, Parser};
 use etac_resolve::ResolveContext;
 use etac_session::Session;
 use etac_typck::Typck;
 use std::{
-    io::Write, ops::ControlFlow, path::{Path, PathBuf},
+    io::{self, Write},
+    ops::ControlFlow,
+    path::{Path, PathBuf},
 };
-use etac_ast::visit::Visitor;
 
 pub struct Config {
     /// Where to find interface files.
     pub lib_root: PathBuf,
-    pub files: Vec<String>,
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(Clone, Copy)]
@@ -25,12 +26,13 @@ enum FileKind {
 }
 
 impl FileKind {
-    fn of(path_str: &str) -> Result<Self, DiagBuilder> {
-        match Path::new(path_str).extension().and_then(|ext| ext.to_str()) {
+    fn of(path: &Path) -> Result<Self, DiagBuilder> {
+        match path.extension().and_then(|ext| ext.to_str()) {
             Some("eta") => Ok(Self::Program),
             Some("eti") => Ok(Self::Interface),
             _ => Err(build_err_global(format!(
-                "unknown kind of source file `{path_str}`: expected `.eta` or `.eti`"
+                "unknown kind of source file `{}`: expected `.eta` or `.eti`",
+                path.display()
             ))),
         }
     }
@@ -45,8 +47,8 @@ pub fn run(config: Config, out: &mut dyn Write) -> bool {
     let session = Session::<Parse>::default();
     let dcx = DiagCtx::new();
 
-    for path_str in &files {
-        if let Err(d) = parse_file(&session, &resolve, &dcx, path_str) {
+    for path in &files {
+        if let Err(d) = parse_file(&session, &resolve, &dcx, path) {
             d.finish(&dcx);
         }
     }
@@ -66,11 +68,31 @@ impl<'a> Visitor<'a> for Importer<'a> {
     type Break = DiagBuilder;
 
     fn visit_use(&mut self, node: &'a etac_ast::Use) -> ControlFlow<DiagBuilder> {
+        use ControlFlow::{Break, Continue};
         let etac_ast::Use { node: _, interface } = node;
-        let name = self.session.interner().resolve(&interface.sym);
-        if let Err(d) = parse_file(self.session, self.resolve, self.dcx, name) {
-            return ControlFlow::Break(d)
+        let mut name = PathBuf::from(self.session.interner().resolve(&interface.sym));
+        name.add_extension(".eti");
+        let path = self.resolve.canonicalize_lib(&name);
+        if let Err(ioe) = std::fs::exists(&path) {
+            return ControlFlow::Break(if ioe.kind() == io::ErrorKind::NotFound {
+                build_err(
+                    node.span(),
+                    format!("can not find interface `{}`", path.display()),
+                    "there is no file for this",
+                )
+                .add_note(format!("looked for `{}`", path.display()))
+                .add_note("`--libpath` sets where to look for interfaces")
+            } else {
+                build_err(
+                    node.span(),
+                    format!("can not read interface `{}`", name.display()),
+                    ioe.to_string(),
+                )
+                .add_note(format!("it's in `{}`", path.display()))
+            });
         };
+
+        parse_file(self.session, self.resolve, self.dcx, &name).map_or_else(Break, Continue)?;
         ControlFlow::Continue(())
     }
 }
@@ -80,17 +102,17 @@ fn parse_file(
     session: &Session<Parse>,
     resolve: &ResolveContext,
     dcx: &DiagCtx,
-    path_str: &str,
+    path: &Path,
 ) -> Result<(), DiagBuilder> {
-    let kind = FileKind::of(path_str)?;
-    let (path, source) = resolve.read_source(path_str)?;
+    let kind = FileKind::of(path)?;
+    let (path, source) = resolve.read_source(path)?;
 
     let source_map = session.source_map();
     // the same file can be named twice, but its errors should only be reported once
     if source_map.get_file_by_path(&path).is_some() {
         return Ok(());
     }
-    let id = source_map.add_file(path, source);
+    let id = source_map.add_file(path.into(), source);
     let file = source_map.get_file(id).expect("file was just added");
 
     let toks = Lexer::new(file, session.interner()).lex(dcx);
