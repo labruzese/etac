@@ -2,4 +2,5 @@
 f() {
     x: int = '\q'    //~ unknown escape
     x = '\q' + y     //~ unknown escape
+    x = 5 $ x        //~ unknown token
 }

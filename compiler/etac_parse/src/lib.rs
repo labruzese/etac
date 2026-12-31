@@ -139,6 +139,10 @@ impl<'s> Parser<'s> {
     pub fn at_any(&self, ks: TokenSet) -> bool {
         ks.contains(self.cur())
     }
+    /// Has the grammar not consumed anything since the last error?
+    pub fn is_recovering(&self) -> bool {
+        self.recovering
+    }
     /// Is the current token _not_ `EOF`?
     pub fn has_tokens(&self) -> bool {
         !self.at(Tk::EOF)

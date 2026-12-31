@@ -752,6 +752,8 @@ enum TargetItem {
 fn assign_or_decl(p: &mut Parser) -> StmtKind {
     let m = p.start();
     let (first, first_span) = (p.cur(), p.cur_span());
+    // right where an error left off, like the `x` in `5 $ x`. if it isn't a statement, that's likely the same problem
+    let leftover = p.is_recovering();
 
     let items = p.with_recovery([Tk::Assign, Tk::Comma].into(), |p| {
         let mut items = vec![target_item(p)];
@@ -768,6 +770,7 @@ fn assign_or_decl(p: &mut Parser) -> StmtKind {
             format!("a statement can not begin with {first}"),
             "not allowed here",
         )
+        .silence_if(leftover)
         .emit(p);
     }
 
@@ -805,7 +808,7 @@ fn assign_or_decl(p: &mut Parser) -> StmtKind {
             .note("without a `=`, every variable needs a type, like `x: int, y: int`"),
         _ => p.missing(Expected::Tok(Tk::Assign)),
     };
-    let reported = err.emit(p);
+    let reported = err.silence_if(leftover).emit(p);
     p.skip_until(STMT_FOLLOW);
     StmtKind::Error(p.error_node(p.finish(m), reported))
 }

@@ -22,6 +22,10 @@ impl SyntaxErr {
     pub fn note(self, message: impl Into<Box<str>>) -> Self {
         Self(self.0.map(|d| d.add_note(message)))
     }
+    /// Don't report this if `silent`, for when an earlier error is what caused it but the cursor has moved on since.
+    pub fn silence_if(self, silent: bool) -> Self {
+        Self(self.0.filter(|_| !silent))
+    }
     /// Report the error and start recovering, which lasts until the grammar next consumes a token.
     pub fn emit(self, p: &mut Parser) -> Reported {
         if let Some(d) = self.0 {
