@@ -2,14 +2,15 @@
 
 use etac_errors::{DiagBuilder, DiagCtx, build_err_global};
 use etac_lexer::Lexer;
+use etac_intern::Resolver;
 use etac_parse::{Parse, ParsedKind, Parser};
 use etac_resolve::ResolveContext;
 use etac_session::Session;
 use etac_typck::Typck;
 use std::{
-    io::Write,
-    path::{Path, PathBuf},
+    io::Write, ops::ControlFlow, path::{Path, PathBuf},
 };
+use etac_ast::visit::Visitor;
 
 pub struct Config {
     /// Where to find interface files.
@@ -55,6 +56,25 @@ pub fn run(config: Config, out: &mut dyn Write) -> bool {
     dcx.emit(session.source_map(), out)
 }
 
+pub struct Importer<'a> {
+    session: &'a Session<Parse>,
+    resolve: &'a ResolveContext,
+    dcx: &'a DiagCtx,
+}
+
+impl<'a> Visitor<'a> for Importer<'a> {
+    type Break = DiagBuilder;
+
+    fn visit_use(&mut self, node: &'a etac_ast::Use) -> ControlFlow<DiagBuilder> {
+        let etac_ast::Use { node: _, interface } = node;
+        let name = self.session.interner().resolve(&interface.sym);
+        if let Err(d) = parse_file(self.session, self.resolve, self.dcx, name) {
+            return ControlFlow::Break(d)
+        };
+        ControlFlow::Continue(())
+    }
+}
+
 /// `Err` means the file couldn't be loaded. Errors inside of it are reported to `dcx`.
 fn parse_file(
     session: &Session<Parse>,
@@ -79,6 +99,10 @@ fn parse_file(
     match kind {
         FileKind::Program => {
             let program = etac_grammar::program(&mut p);
+            let mut loader = Importer { session, resolve, dcx };
+            if let ControlFlow::Break(d) = loader.visit_program(&program) {
+                return Err(d);
+            };
             session.finish_parse(id, ParsedKind::Program(program));
         }
         FileKind::Interface => {

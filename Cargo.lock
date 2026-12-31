@@ -220,8 +220,10 @@ dependencies = [
 name = "etac_driver"
 version = "0.1.0"
 dependencies = [
+ "etac_ast",
  "etac_errors",
  "etac_grammar",
+ "etac_intern",
  "etac_lexer",
  "etac_parse",
  "etac_resolve",
