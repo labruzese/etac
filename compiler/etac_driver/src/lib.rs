@@ -9,7 +9,7 @@ use etac_session::Session;
 use etac_source::FileId;
 use etac_typck::Typck;
 use std::{
-    io::{self, Write},
+    io::Write,
     ops::ControlFlow,
     path::{Path, PathBuf},
 };
