@@ -82,8 +82,12 @@ impl<'a> Visitor<'a> for Importer<'a> {
         let mut name = PathBuf::from(self.session.interner().resolve(&interface.sym));
         name.add_extension("eti");
         let path = self.resolve.canonicalize_lib(&name);
+
         match std::fs::exists(&path) {
-            Ok(true) => (),
+            Ok(true) => match parse_file(self.session, self.resolve, self.dcx, &path) {
+                Ok(fid) => self.imports.push(fid),
+                Err(d) => d.finish(self.dcx),
+            },
             Ok(false) => build_err(
                 node.span(),
                 format!("can not find interface `{}`", path.display()),
@@ -92,6 +96,7 @@ impl<'a> Visitor<'a> for Importer<'a> {
             .add_note(format!("looked for `{}`", path.display()))
             .add_note("`--libpath` sets where to look for interfaces")
             .finish(self.dcx),
+
             Err(io) => build_err(
                 node.span(),
                 format!("can not read interface `{}`", name.display()),
@@ -99,11 +104,6 @@ impl<'a> Visitor<'a> for Importer<'a> {
             )
             .add_note(format!("it's in `{}`", path.display()))
             .finish(self.dcx),
-        }
-
-        match parse_file(self.session, self.resolve, self.dcx, &path) {
-            Ok(fid) => self.imports.push(fid),
-            Err(d) => d.finish(self.dcx),
         }
 
         ControlFlow::Continue(())
