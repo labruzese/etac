@@ -3,7 +3,7 @@
 use etac_ast::{AstNode, visit::Visitor};
 use etac_errors::{DiagBuilder, DiagCtx, build_err, build_err_global};
 use etac_lexer::Lexer;
-use etac_parse::{Parse, Parsed, ParsedInterface, ParsedKind, ParsedProgram, Parser};
+use etac_parse::{Parse, Parsed, ParsedInterface, ParsedProgram, Parser};
 use etac_resolve::ResolveContext;
 use etac_session::Session;
 use etac_source::FileId;
@@ -136,7 +136,8 @@ fn parse_file(
             if let ControlFlow::Break(d) = loader.visit_program(&program) {
                 return Err(d);
             };
-            let parsed = ParsedProgram { file_id: id, tree: program, imports: loader.finish() };
+            let imports = loader.finish();
+            let parsed = ParsedProgram { file_id: id, tree: program, imports };
             session.finish_parse(Parsed::Program(parsed));
         }
         FileKind::Interface => {
