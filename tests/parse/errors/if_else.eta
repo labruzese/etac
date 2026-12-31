@@ -6,4 +6,7 @@ f(a: bool): int {
 //~   ^ expected an expression
     if a && a {}         //~ unexpected second `&`
     if a return 1        //~ `return` outside of a block
+    if a return 1 #
+//~      ^^^^^^^^^^ `return` outside of a block
+//~               ^ unknown token
 }

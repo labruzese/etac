@@ -5,6 +5,9 @@ f() {
     a = b = 1            //~ an assignment can only have one `=`
     f() = 1              //~ can not assign to this expression
     x + = 1              //~ expected an expression
+    x = g(1
+//~      ^ unclosed argument list
+    y = 2                //~ expected `,`, found an identifier
     return; x = 1; y = 2
 //~         ^^^^^^^^^^^^ these statements are unreachable
 }

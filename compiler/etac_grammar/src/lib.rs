@@ -649,13 +649,14 @@ fn while_stmt(p: &mut Parser) -> WhileStmt {
 fn body(p: &mut Parser) -> StmtKind {
     let s = stmt(p);
     if let StmtKind::Return(r) = &s {
-        p.syntax_err(
-            r.span(),
-            "`return` outside of a block",
-            "this must be inside of a block",
-        )
-        .note("put `{` and `}` around it")
-        .emit(p);
+        p.reject(
+            build_err(
+                r.span(),
+                "`return` outside of a block",
+                "this must be inside of a block",
+            )
+            .add_note("put `{` and `}` around it"),
+        );
     }
     s
 }
@@ -736,6 +737,8 @@ fn return_stmt(p: &mut Parser) -> ReturnStmt {
 enum TargetItem {
     Decl(Decl),
     Discard(Span),
+    /// `(x)` or `(a[i])`. The parentheses don't get a node, so this is what tells it apart from `x`.
+    Parens(Span),
     Expr(ExprKind),
 }
 
@@ -841,7 +844,16 @@ fn target_item(p: &mut Parser) -> TargetItem {
         [Tk::Discard, ..] => TargetItem::Discard(p.bump(Tk::Discard).span),
         // `x int` can only be a declaration without its `:`, which `decl` reports
         [Tk::Identifier, Tk::Colon | Tk::KwInt | Tk::KwBool, ..] => TargetItem::Decl(decl(p, Sizes::Allowed)),
-        _ => TargetItem::Expr(expr(p)),
+        _ => {
+            let m = p.start();
+            let start = p.cur_span().start;
+            match expr(p) {
+                e @ (ExprKind::Id(_) | ExprKind::Index(_)) if e.span().start != start => {
+                    TargetItem::Parens(p.finish(m))
+                }
+                e => TargetItem::Expr(e),
+            }
+        }
     }
 }
 
@@ -854,6 +866,16 @@ fn into_target(p: &mut Parser, item: TargetItem) -> TargetKind {
     match item {
         TargetItem::Decl(d) => TargetKind::Decl(d),
         TargetItem::Discard(span) => TargetKind::Discard(p.node(span)),
+        TargetItem::Parens(span) => {
+            let reported = p
+                .syntax_err(
+                    span,
+                    "can not assign to an expression in parentheses",
+                    "remove the parentheses",
+                )
+                .emit(p);
+            TargetKind::Error(p.error_node(span, reported))
+        }
         TargetItem::Expr(ExprKind::Id(id)) => TargetKind::LValue(LValueKind::Id(id)),
         TargetItem::Expr(ExprKind::Index(index)) => TargetKind::LValue(LValueKind::Index(index)),
         TargetItem::Expr(ExprKind::Error(e)) => TargetKind::Error(e),

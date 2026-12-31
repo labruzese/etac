@@ -8,6 +8,8 @@ g() {
 //~ ^^^^^^^ a statement can not begin with a string literal
     _[0] = true
 //~  ^ expected `=`
+    x, (a)[0], (x) = f()
+//~            ^^^ can not assign to an expression in parentheses
 }
 
 // At the start of a statement a `{` is always a block.

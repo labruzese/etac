@@ -186,9 +186,9 @@ impl<'s> Parser<'s> {
     pub fn start(&self) -> Marker {
         Marker(self.cur_span().start)
     }
-    /// Span from `m` through the last consumed token. Empty if nothing was consumed.
+    /// Span from `m` through the last consumed token. If nothing was consumed, it's the same as `missing_tok_span`.
     pub fn finish(&self, m: Marker) -> Span {
-        Span { start: m.0, end: self.last_consumed.max(m.0) }
+        Span { start: m.0.min(self.last_consumed), end: self.last_consumed }
     }
 
     /// Run `body` with `extra` added to the tokens recovery won't skip.
@@ -205,23 +205,21 @@ impl<'s> Parser<'s> {
     pub fn skip_until(&mut self, stop: TokenSet) -> Span {
         let m = self.start();
 
-        let mut open = Vec::new();
+        // the closer of everything that's open, and all of the closers that would match something at that point
+        let mut open: Vec<(Tk, TokenSet)> = Vec::new();
         while self.has_tokens() && !(open.is_empty() && stop.contains(self.cur())) {
+            let closers = open.last().map_or(TokenSet::EMPTY, |&(_, closers)| closers);
             match self.cur() {
-                Tk::LParen => open.push(Tk::RParen),
-                Tk::LSquare => open.push(Tk::RSquare),
-                Tk::LCurly => open.push(Tk::RCurly),
+                Tk::LParen => open.push((Tk::RParen, closers.union([Tk::RParen]))),
+                Tk::LSquare => open.push((Tk::RSquare, closers.union([Tk::RSquare]))),
                 // a `)` or `]` can't close anything outside of the innermost `{`
-                k @ (Tk::RParen | Tk::RSquare | Tk::RCurly) => {
-                    match open.iter().rposition(|&c| c == k || c == Tk::RCurly) {
-                        // also closes anything left open inside of it
-                        Some(i) if open[i] == k => open.truncate(i),
-                        // opened before we started skipping, so it belongs to an enclosing rule
-                        None if open.is_empty() || k == Tk::RCurly => break,
-                        // stray
-                        _ => {}
-                    }
-                }
+                Tk::LCurly => open.push((Tk::RCurly, [Tk::RCurly].into())),
+                // also closes anything left open inside of it
+                k if closers.contains(k) => while open.pop().is_some_and(|(c, _)| c != k) {},
+                // opened before we started skipping, so it belongs to an enclosing rule
+                Tk::RCurly => break,
+                Tk::RParen | Tk::RSquare if open.is_empty() => break,
+                // anything else, or a stray `)` or `]`
                 _ => {}
             }
             self.skip_tok();
@@ -367,7 +365,14 @@ impl<'s> Parser<'s> {
             }
 
             // something else
-            let _ = self.err_and_recover(Expected::Tok(sep), stop);
+            let err = self.expected(Expected::Tok(sep));
+            self.skip_until(stop.union(self.recovery));
+
+            // the list ended without its `close`, and the enclosing rule can say that better
+            if self.has_tokens() && !self.at_any(stop) {
+                break;
+            }
+            err.emit(self);
 
             // still a problem after moving to recovery checkpoint
             if !self.eat(sep) || at_close(self) {
