@@ -10,7 +10,7 @@ mod report;
 mod state;
 
 pub use report::{Expected, PResult, Reported, SyntaxErr};
-pub use state::{Parse, Parsed, ParsedKind};
+pub use state::{Parse, Parsed, ParsedProgram, ParsedInterface};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TokenSet(u64);

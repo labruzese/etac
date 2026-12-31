@@ -6,4 +6,5 @@ pub mod types;
 
 pub use state::Typck;
 
-pub struct Checker;
+pub struct Checker {
+}

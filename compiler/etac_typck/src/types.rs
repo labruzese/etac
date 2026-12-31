@@ -1,36 +1,20 @@
-/// ```text
-/// b ::= Bool | Int
-/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Base {
-    /// `⟦Bool⟧ = { true, false }`
     Bool,
-
-    /// `⟦Int⟧ = { x ∈ ℤ : -2⁶³ ≤ x ≤ 2⁶³ - 1 }`
     Int,
 }
 
-/// ```text
-/// t ::= b[]ᵏ, k ≥ 0
-/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Core {
-    /// The type under all the array layers
     pub base: Base,
-    /// The number of array layers, `k`
     pub depth: u32,
 }
 
 /// Opened layer of a [`Core`] (for matching).
-///
-/// ```text
-/// t ::= Bool | Int | Array(t)
-/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Bool,
     Int,
-    /// An array, with its element type
     Array(Core),
 }
 
@@ -53,26 +37,14 @@ impl Core {
     }
 }
 
-/// ```text
-/// T ::= t_1 × ... × t_N, N ≥ 0
-/// ```
 pub type Tuple = Box<[Core]>;
 
-/// ```text
-/// F ::= T → T'
-/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Signature {
-    /// The parameter types, `T`
     pub domain: Tuple,
-    /// The result types, `T'`
     pub codomain: Tuple,
 }
 
-/// ```text
-/// R ::= Void | Unit
-/// ```
-///
 /// Variant order matters: `Void < Unit`, so [`Outcome::lub`] is `max`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Outcome {
@@ -91,16 +63,10 @@ impl Outcome {
 }
 
 /// An entry in the typing context `Γ`.
-///
-/// ```text
-/// σ ::= var t | ret T | fn T → T'
-/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Binding {
     /// A variable of type `t`
     Var(Core),
-    /// The enclosing function's result types, bound to `ρ`
-    Ret(Tuple),
     /// A function or procedure
     Fn(Signature),
 }

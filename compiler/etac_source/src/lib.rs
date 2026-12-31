@@ -95,9 +95,8 @@ impl SourceMap {
         self.sources.get(fid.index())
     }
 
-    pub fn get_file_by_path(&self, path: &Path) -> Option<&SourceFile> {
-        let id = *self.index.lock().unwrap().by_path.get(path)?;
-        self.get_file(id)
+    pub fn get_fileid(&self, path: &Path) -> Option<FileId> {
+        self.index.lock().unwrap().by_path.get(path).copied()
     }
 
     pub fn localize_span(&self, span: Span) -> LocalSpan {

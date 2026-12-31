@@ -228,6 +228,7 @@ dependencies = [
  "etac_parse",
  "etac_resolve",
  "etac_session",
+ "etac_source",
  "etac_typck",
 ]
 

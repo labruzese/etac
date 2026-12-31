@@ -1,5 +1,5 @@
 use etac_intern::ResolverImpl;
-use etac_parse::{Parse, Parsed, ParsedKind};
+use etac_parse::{Parse, Parsed};
 use etac_source::{FileId, SourceMap};
 
 /// The state of a session after everything is parsed.
@@ -20,8 +20,8 @@ impl Typck {
         &self.resolver
     }
 
-    pub fn parsed(&self, id: FileId) -> &ParsedKind {
-        &self.parsed[id.index()].kind
+    pub fn parsed(&self, id: FileId) -> &Parsed {
+        &self.parsed[id.index()]
     }
 
     /// Every file, in order of its id.

@@ -12,15 +12,29 @@ pub struct Parse {
     parsed: Mutex<Vec<Parsed>>,
 }
 
-/// The syntax tree of one file.
-pub struct Parsed {
+pub struct ParsedProgram {
     pub file_id: FileId,
-    pub kind: ParsedKind,
+    pub tree: Program,
+    pub imports: Box<[FileId]>,
 }
 
-pub enum ParsedKind {
-    Program(Program),
-    Interface(Interface),
+pub struct ParsedInterface {
+    pub file_id: FileId,
+    pub tree: Interface,
+}
+
+pub enum Parsed {
+    Program(ParsedProgram),
+    Interface(ParsedInterface),
+}
+
+impl Parsed {
+    fn file_id(&self) -> FileId {
+        match self {
+            Parsed::Program(parsed_program) => parsed_program.file_id,
+            Parsed::Interface(parsed_interface) => parsed_interface.file_id,
+        }
+    }
 }
 
 impl Parse {
@@ -32,8 +46,8 @@ impl Parse {
     }
 
     /// Stores the tree of a file. Must be called exactly once for every file in the source map.
-    pub fn finish_parse(&self, file_id: FileId, kind: ParsedKind) {
-        self.parsed.lock().unwrap().push(Parsed { file_id, kind });
+    pub fn finish_parse(&self, parsed: Parsed) {
+        self.parsed.lock().unwrap().push(parsed);
     }
 
     /// The names in every file, and the trees indexed by [`FileId`].
@@ -41,9 +55,12 @@ impl Parse {
     /// Panics if a file in `source_map` doesn't have exactly one tree.
     pub fn finish(self, source_map: &SourceMap) -> (ResolverImpl, Box<[Parsed]>) {
         let mut parsed = self.parsed.into_inner().unwrap();
-        parsed.sort_unstable_by_key(|p| p.file_id);
+        parsed.sort_unstable_by_key(|p| p.file_id());
         assert!(
-            parsed.iter().map(|p| p.file_id.index()).eq(0..source_map.file_count()),
+            parsed
+                .iter()
+                .map(|p| p.file_id().index())
+                .eq(0..source_map.file_count()),
             "every source file must be parsed exactly once"
         );
         (self.interner.into_resolver(), parsed.into_boxed_slice())
