@@ -75,41 +75,37 @@ impl<'a> Importer<'a> {
 }
 
 impl<'a> Visitor<'a> for Importer<'a> {
-    type Break = DiagBuilder;
+    type Break = !;
 
-    fn visit_use(&mut self, node: &'a etac_ast::Use) -> ControlFlow<DiagBuilder> {
-        use ControlFlow::{Break, Continue};
+    fn visit_use(&mut self, node: &'a etac_ast::Use) -> ControlFlow<!> {
         let etac_ast::Use { node: _, interface } = node;
         let mut name = PathBuf::from(self.session.interner().resolve(&interface.sym));
         name.add_extension("eti");
         let path = self.resolve.canonicalize_lib(&name);
         match std::fs::exists(&path) {
             Ok(true) => (),
-            Ok(false) => {
-                return ControlFlow::Break(
-                    build_err(
-                        node.span(),
-                        format!("can not find interface `{}`", path.display()),
-                        "there is no file for this",
-                    )
-                    .add_note(format!("looked for `{}`", path.display()))
-                    .add_note("`--libpath` sets where to look for interfaces"),
-                );
-            }
-            Err(io) => {
-                return ControlFlow::Break(
-                    build_err(
-                        node.span(),
-                        format!("can not read interface `{}`", name.display()),
-                        io.to_string(),
-                    )
-                    .add_note(format!("it's in `{}`", path.display())),
-                );
-            }
+            Ok(false) => build_err(
+                node.span(),
+                format!("can not find interface `{}`", path.display()),
+                "there is no file for this",
+            )
+            .add_note(format!("looked for `{}`", path.display()))
+            .add_note("`--libpath` sets where to look for interfaces")
+            .finish(self.dcx),
+            Err(io) => build_err(
+                node.span(),
+                format!("can not read interface `{}`", name.display()),
+                io.to_string(),
+            )
+            .add_note(format!("it's in `{}`", path.display()))
+            .finish(self.dcx),
         }
 
-        let fid = parse_file(self.session, self.resolve, self.dcx, &path).map_or_else(Break, Continue)?;
-        self.imports.push(fid);
+        match parse_file(self.session, self.resolve, self.dcx, &path) {
+            Ok(fid) => self.imports.push(fid),
+            Err(d) => d.finish(self.dcx),
+        }
+
         ControlFlow::Continue(())
     }
 }
@@ -139,9 +135,7 @@ fn parse_file(
         FileKind::Program => {
             let program = etac_grammar::program(&mut p);
             let mut loader = Importer::new(session, resolve, dcx);
-            if let ControlFlow::Break(d) = loader.visit_program(&program) {
-                return Err(d);
-            };
+            loader.visit_program(&program);
             let imports = loader.finish();
             let parsed = ParsedProgram { file_id: id, tree: program, imports };
             session.finish_parse(Parsed::Program(parsed));
