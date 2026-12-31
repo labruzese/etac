@@ -317,7 +317,6 @@ dependencies = [
  "etac_errors",
  "etac_intern",
  "etac_parse",
- "etac_session",
  "etac_source",
 ]
 
