@@ -132,7 +132,7 @@ fn compile(source: &str, phase: Phase, kind: FileKind) -> Output {
             }
         }
         Phase::Parse => {
-            let mut p = Parser::new(&dcx, session.node_ids(), toks);
+            let mut p = Parser::new(&dcx, toks);
             let mut reader = Reader { source, base, symbols, readings: Vec::new(), covered: None };
             printed = match kind {
                 FileKind::Program => {

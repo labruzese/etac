@@ -1,4 +1,4 @@
-use etac_ast::{Interface, NodeIdGen, Program};
+use etac_ast::{Interface, Program};
 use etac_intern::{Interner, ResolverImpl};
 use etac_source::{FileId, SourceMap};
 use std::sync::Mutex;
@@ -7,7 +7,6 @@ use std::sync::Mutex;
 #[derive(Default)]
 pub struct Parse {
     interner: Interner,
-    node_ids: NodeIdGen,
     /// In the order files finished parsing, which isn't necessarily the order of their ids.
     parsed: Mutex<Vec<Parsed>>,
 }
@@ -40,9 +39,6 @@ impl Parsed {
 impl Parse {
     pub fn interner(&self) -> &Interner {
         &self.interner
-    }
-    pub fn node_ids(&self) -> &NodeIdGen {
-        &self.node_ids
     }
 
     /// Stores the tree of a file. Must be called exactly once for every file in the source map.

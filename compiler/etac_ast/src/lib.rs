@@ -3,23 +3,25 @@ extern crate self as etac_ast;
 use etac_intern::Symbol;
 use etac_macros::AstNode;
 use etac_source::Span;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 mod macros;
 pub mod pretty;
 pub mod visit;
 pub mod walk;
 
+/// Identifies a node within its file. Nodes in different files can have the same id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NodeId(u32);
 
-/// Assigns ids to nodes, counting up from 0. Every node in a compilation must get its id from the same one.
+/// Assigns ids to nodes, counting up from 0. Every node in a file must get its id from the same one.
 #[derive(Default)]
-pub struct NodeIdGen(AtomicU32);
+pub struct NodeIdGen(u32);
 
 impl NodeIdGen {
-    pub fn fresh(&self) -> NodeId {
-        NodeId(self.0.fetch_add(1, Ordering::Relaxed))
+    pub fn fresh(&mut self) -> NodeId {
+        let id = NodeId(self.0);
+        self.0 += 1;
+        id
     }
 }
 

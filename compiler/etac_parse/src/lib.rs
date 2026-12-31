@@ -99,12 +99,12 @@ pub struct Parser<'s> {
     /// Set by an error and cleared once the grammar consumes a token. Errors about the cursor are silent until then.
     recovering: bool,
     recovery: TokenSet,
-    node_ids: &'s NodeIdGen,
+    node_ids: NodeIdGen,
     dcx: &'s DiagCtx,
 }
 
 impl<'s> Parser<'s> {
-    pub fn new(dcx: &'s DiagCtx, node_ids: &'s NodeIdGen, toks: Lexed) -> Self {
+    pub fn new(dcx: &'s DiagCtx, toks: Lexed) -> Self {
         let last_consumed = toks.stoks.first().map_or(0, |spanned_tok| spanned_tok.span.start);
         Self {
             toks,
@@ -112,7 +112,7 @@ impl<'s> Parser<'s> {
             last_consumed,
             recovering: false,
             recovery: TokenSet::EMPTY,
-            node_ids,
+            node_ids: NodeIdGen::default(),
             dcx,
         }
     }
@@ -239,11 +239,11 @@ impl<'s> Parser<'s> {
         self.error_node(skipped, reported)
     }
     /// A new node covering `span`.
-    pub fn node(&self, span: Span) -> Node {
+    pub fn node(&mut self, span: Span) -> Node {
         Node { nid: self.node_ids.fresh(), span }
     }
     /// A node for code that couldn't be parsed.
-    pub fn error_node(&self, span: Span, _: Reported) -> etac_ast::Error {
+    pub fn error_node(&mut self, span: Span, _: Reported) -> etac_ast::Error {
         etac_ast::Error { node: self.node(span) }
     }
 

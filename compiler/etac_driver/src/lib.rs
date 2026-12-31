@@ -129,7 +129,7 @@ fn parse_file(
     let file = source_map.get_file(id).expect("file was just added");
 
     let toks = Lexer::new(file, session.interner()).lex(dcx);
-    let mut p = Parser::new(dcx, session.node_ids(), toks);
+    let mut p = Parser::new(dcx, toks);
 
     match kind {
         FileKind::Program => {
