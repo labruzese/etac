@@ -1,0 +1,5 @@
+a # b       //~ unknown token
+//= a <error> b
+'ab'        //~ too many characters
+"abc        //~ unterminated string literal
+'abc        //~ unterminated character literal

@@ -1,0 +1,8 @@
+f(): int           //~ this method has no body
+g() int {}         //~ expected `{`, found `int`
+h(x: string) {}    //~ unknown type
+i(x: int[3]) {}    //~ an array size is not allowed here
+j(): int[3] {}     //~ an array size is not allowed here
+k(x: int,) {}      //~ expected a parameter
+l(x y: int) {}     //~ expected `:`, found an identifier
+//= l(x: int)

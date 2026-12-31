@@ -1,0 +1,5 @@
+    f() { return }
+//~     ^^^^^^^^^^ an interface can not implement a method
+    x: int = 1     //~ an interface can not declare a global
+    use io         //~ an interface can not `use` another interface
+g()                //= g()

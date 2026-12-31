@@ -1,0 +1,10 @@
+// What's in the way is reported, and the rest of the line is still read.
+f() {
+    x = (y 1)            //~ unexpected tokens in this parenthesized expression
+    x = g(1, 2,)         //~ expected an expression
+    a = b = 1            //~ an assignment can only have one `=`
+    f() = 1              //~ can not assign to this expression
+    x + = 1              //~ expected an expression
+    return; x = 1; y = 2
+//~         ^^^^^^^^^^^^ these statements are unreachable
+}

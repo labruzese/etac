@@ -1,0 +1,9 @@
+f(a: bool): int {
+    if a x = 1; else x = 2
+//~           ^ unexpected `;` before `else`
+    x = 1 else x = 2     //~ `else` without an `if`
+    if { x = 1 }
+//~   ^ expected an expression
+    if a && a {}         //~ unexpected second `&`
+    if a return 1        //~ `return` outside of a block
+}

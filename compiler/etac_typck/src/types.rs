@@ -82,3 +82,26 @@ pub enum Binding {
     /// A function or procedure
     Fn(Signature),
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unify() {
+        let (any, int) = (Core::ANY, Core::INT);
+        for (a, b, expected) in [
+            (int, int, Some(int)),
+            (int, Core::BOOL, None),
+            (int, int.array(), None),
+            (any, int.array(), Some(int.array())),
+            // `{}`
+            (any.array(), int.array().array(), Some(int.array().array())),
+            (any.array(), int, None),
+            (any, any.array(), Some(any.array())),
+        ] {
+            assert_eq!(a.unify(b), expected, "{a:?} and {b:?}");
+            assert_eq!(b.unify(a), expected, "{b:?} and {a:?}");
+        }
+    }
+}

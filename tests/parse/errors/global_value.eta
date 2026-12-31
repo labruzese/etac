@@ -1,0 +1,3 @@
+x: int = 1 + 2     //~ a global can not be initialized with an expression
+y: int = f()       //~ expected an integer literal, found an identifier
+z: int = 9223372036854775808    //~ integer literal is too large

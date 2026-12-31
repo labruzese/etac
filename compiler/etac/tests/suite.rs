@@ -31,10 +31,16 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests");
 
 fn main() -> ExitCode {
     let mut trials = Vec::new();
-    for (dir, phase) in [("lex", Phase::Lex), ("parse", Phase::Parse)] {
+    for (dir, phase) in [
+        ("lex", Phase::Lex),
+        ("parse", Phase::Parse),
+        ("../examples", Phase::Parse),
+    ] {
         let mut paths = Vec::new();
         find_sources(&Path::new(ROOT).join(dir), &mut paths);
         assert!(!paths.is_empty(), "no tests in {ROOT}/{dir}");
+        // it uses objects, which aren't part of Eta yet
+        paths.retain(|path| !path.ends_with("kmp_test.eta"));
         for path in paths {
             let name = path.strip_prefix(ROOT).unwrap().display().to_string();
             trials.push(Trial::test(name.clone(), move || {
@@ -99,9 +105,10 @@ fn compile(source: &str, phase: Phase, kind: FileKind) -> Output {
     let session = Session::<Parse>::default();
     let dcx = DiagCtx::new();
     let sources = session.source_map();
+    // so that `file` doesn't start at 0, and a span that isn't relative to its start is wrong
+    sources.add_file("padding".into(), "padding");
     let file = sources.get_file(sources.add_file("test".into(), source)).unwrap();
-    // it's the only file, so spans are also offsets into `source`
-    assert_eq!(file.start(), 0);
+    let base = file.start();
 
     let symbols = session.interner();
     let toks = Lexer::new(file, symbols).lex(&dcx);
@@ -119,14 +126,14 @@ fn compile(source: &str, phase: Phase, kind: FileKind) -> Output {
                     Token::StrLiteral(s) => pretty::string_lit(symbols.resolve(&s)),
                     Token::Identifier(s) => symbols.resolve(&s).to_owned(),
                     // anything else is always written the same way
-                    _ => source[t.span.start as usize..t.span.end as usize].to_owned(),
+                    _ => source[(t.span.start - base) as usize..(t.span.end - base) as usize].to_owned(),
                 };
                 readings.push((t.span.start, text));
             }
         }
         Phase::Parse => {
             let mut p = Parser::new(&dcx, session.node_ids(), toks);
-            let mut reader = Reader { source, symbols, readings: Vec::new(), covered: None };
+            let mut reader = Reader { source, base, symbols, readings: Vec::new(), covered: None };
             printed = match kind {
                 FileKind::Program => {
                     let tree: Program = etac_grammar::program(&mut p);
@@ -143,11 +150,19 @@ fn compile(source: &str, phase: Phase, kind: FileKind) -> Output {
         }
     }
 
-    let errors = dcx.into_diagnostics().into_iter().map(|d| Error {
-        message: d.message().to_owned(),
-        span: d.span().expect("errors in a file say where they are"),
+    for (start, _) in &mut readings {
+        *start -= base;
+    }
+
+    let errors = dcx.clone_diagnostics().into_iter().map(|d| {
+        let Span { start, end } = d.span().expect("errors in a file say where they are");
+        let span = Span { start: start - base, end: end - base };
+        Error { message: d.message().to_owned(), span }
     });
-    Output { errors: errors.collect(), readings, printed }
+    let errors = errors.collect();
+    // how they look isn't checked, only that this doesn't panic
+    dcx.emit_with_options(sources, &mut std::io::sink(), false, false);
+    Output { errors, readings, printed }
 }
 
 /// Collects what starts on each line of a file: `use`s, method signatures, globals and statements.
@@ -155,6 +170,7 @@ fn compile(source: &str, phase: Phase, kind: FileKind) -> Output {
 /// A statement inside of another one is only collected if it starts on a later line.
 struct Reader<'a> {
     source: &'a str,
+    base: u32,
     symbols: &'a Interner,
     readings: Vec<(u32, String)>,
     /// The line that the innermost statement around the current one starts on.
@@ -181,7 +197,7 @@ impl<'ast> Visitor<'ast> for Reader<'_> {
     }
     fn visit_stmt_kind(&mut self, n: &'ast StmtKind) -> ControlFlow<Infallible> {
         let start = n.span().start;
-        let line = Some(line_and_col(self.source, start as usize).0);
+        let line = Some(line_and_col(self.source, (start - self.base) as usize).0);
         if self.covered != line {
             self.readings.push((start, pretty::stmt(n, self.symbols)));
         }

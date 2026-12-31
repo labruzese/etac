@@ -22,3 +22,10 @@
 //~  ^^^^^^^^ invalid unicode escape
     "\x{D800}"
 //~  ^^^^^^^^ invalid unicode escape
+
+    "\x{0000041}"
+//~     ^^^^^^^ too many hex digits
+    "\x{4g}"
+//~      ^ invalid hex digit 'g'
+    "\é"
+//~  ^^ unknown escape: '\é'

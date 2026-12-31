@@ -16,4 +16,7 @@ f(a: bool, b: bool, x: int) {
 
     if a { }             //= if a {} else { a = !a }
     else a = !a
+
+    // A `{` can also start an array in the condition.
+    if {1}[0] == 1 { x = 1 }         //= if {1}[0] == 1 { x = 1 }
 }

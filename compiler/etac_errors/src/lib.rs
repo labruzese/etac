@@ -62,6 +62,12 @@ impl DiagCtx {
         diagnostics.sort_by_key(|d| d.span.map(|s| s.start));
         diagnostics
     }
+
+    pub fn clone_diagnostics(&self) -> Vec<Diag> {
+        let mut diagnostics = self.diagnostics.lock().unwrap().clone();
+        diagnostics.sort_by_key(|d| d.span.map(|s| s.start));
+        diagnostics
+    }
 }
 
 impl Diag {
