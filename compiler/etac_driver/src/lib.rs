@@ -53,7 +53,7 @@ pub fn run(config: Config, out: &mut dyn Write) -> bool {
         }
     }
 
-    let session = session.advance(Parsing::finish);
+    let session = session.advance(Parsing::complete);
 
     dcx.emit(session.source_map(), out)
 }
@@ -137,12 +137,12 @@ fn parse_file(
             loader.visit_program(&program);
             let imports = loader.finish();
             let parsed = ParsedProgram { file_id: id, tree: program, imports };
-            session.finish_parse(ParsedFile::Program(parsed));
+            session.store_parse(ParsedFile::Program(parsed));
         }
         FileKind::Interface => {
             let interface = etac_grammar::interface(&mut p);
             let parsed = ParsedInterface { file_id: id, tree: interface };
-            session.finish_parse(ParsedFile::Interface(parsed));
+            session.store_parse(ParsedFile::Interface(parsed));
         }
     }
     Ok(id)

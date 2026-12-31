@@ -3,7 +3,7 @@ use etac_intern::{Interner, ResolverImpl};
 use etac_source::{FileId, SourceMap};
 use std::sync::Mutex;
 
-/// The state of a session while files are being parsed.
+/// The state needed while files are being parsed.
 #[derive(Default)]
 pub struct Parsing {
     interner: Interner,
@@ -11,7 +11,7 @@ pub struct Parsing {
     parsed: Mutex<Vec<ParsedFile>>,
 }
 
-/// The state of a session after everything is parsed.
+/// The state produced after everything is parsed.
 pub struct Parsed {
     resolver: ResolverImpl,
     /// Indexed by [`FileId`].
@@ -49,14 +49,14 @@ impl Parsing {
     }
 
     /// Stores the tree of a file. Must be called exactly once for every file in the source map.
-    pub fn finish_parse(&self, parsed: ParsedFile) {
+    pub fn store_parse(&self, parsed: ParsedFile) {
         self.parsed.lock().unwrap().push(parsed);
     }
 
     /// Move on to the next phase, once every file is parsed.
     ///
     /// Panics if a file in `source_map` doesn't have exactly one tree.
-    pub fn finish(self, source_map: &SourceMap) -> Parsed {
+    pub fn complete(self, source_map: &SourceMap) -> Parsed {
         let mut parsed = self.parsed.into_inner().unwrap();
         parsed.sort_unstable_by_key(|p| p.file_id());
         assert!(
