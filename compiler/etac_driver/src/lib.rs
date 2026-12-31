@@ -81,28 +81,34 @@ impl<'a> Visitor<'a> for Importer<'a> {
         use ControlFlow::{Break, Continue};
         let etac_ast::Use { node: _, interface } = node;
         let mut name = PathBuf::from(self.session.interner().resolve(&interface.sym));
-        name.add_extension(".eti");
+        name.add_extension("eti");
         let path = self.resolve.canonicalize_lib(&name);
-        if let Err(ioe) = std::fs::exists(&path) {
-            return ControlFlow::Break(if ioe.kind() == io::ErrorKind::NotFound {
-                build_err(
-                    node.span(),
-                    format!("can not find interface `{}`", path.display()),
-                    "there is no file for this",
-                )
-                .add_note(format!("looked for `{}`", path.display()))
-                .add_note("`--libpath` sets where to look for interfaces")
-            } else {
-                build_err(
-                    node.span(),
-                    format!("can not read interface `{}`", name.display()),
-                    ioe.to_string(),
-                )
-                .add_note(format!("it's in `{}`", path.display()))
-            });
-        };
+        match std::fs::exists(&path) {
+            Ok(true) => (),
+            Ok(false) => {
+                return ControlFlow::Break(
+                    build_err(
+                        node.span(),
+                        format!("can not find interface `{}`", path.display()),
+                        "there is no file for this",
+                    )
+                    .add_note(format!("looked for `{}`", path.display()))
+                    .add_note("`--libpath` sets where to look for interfaces"),
+                );
+            }
+            Err(io) => {
+                return ControlFlow::Break(
+                    build_err(
+                        node.span(),
+                        format!("can not read interface `{}`", name.display()),
+                        io.to_string(),
+                    )
+                    .add_note(format!("it's in `{}`", path.display())),
+                );
+            }
+        }
 
-        let fid = parse_file(self.session, self.resolve, self.dcx, &name).map_or_else(Break, Continue)?;
+        let fid = parse_file(self.session, self.resolve, self.dcx, &path).map_or_else(Break, Continue)?;
         self.imports.push(fid);
         ControlFlow::Continue(())
     }
