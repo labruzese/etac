@@ -129,7 +129,7 @@ fn parse_file(
     if let Some(fid) = source_map.get_fileid(&path) {
         return Ok(fid);
     }
-    let id = source_map.add_file(path.into(), source);
+    let id = source_map.add_file(path, source);
     let file = source_map.get_file(id).expect("file was just added");
 
     let toks = Lexer::new(file, session.interner()).lex(dcx);
