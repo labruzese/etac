@@ -1127,6 +1127,12 @@ fn primary(p: &mut Parser) -> ExprKind {
         // parentheses only group, so they don't get a node
         [Tk::LParen, ..] => p.delimited(Tk::LParen, Tk::RParen, "parenthesized expression", expr),
         [k, ..] if LIT_FIRST.contains(*k) => literal(p).map(ExprKind::Lit),
+        // most likely a bad literal, so whatever comes after it can still be part of this expression
+        [Tk::Error, ..] => {
+            let reported = p.expected(Expected::Expr).emit(p);
+            p.skip_tok();
+            Err(reported)
+        }
         _ => Ok(ExprKind::Error(p.err_and_recover(Expected::Expr, STMT_FOLLOW))),
     };
     let mut base = base.unwrap_or_else(|reported| ExprKind::Error(p.error_node(p.finish(m), reported)));

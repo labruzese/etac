@@ -6,3 +6,4 @@ j(): int[3] {}     //~ an array size is not allowed here
 k(x: int,) {}      //~ expected a parameter
 l(x y: int) {}     //~ expected `:`, found an identifier
 //= l(x: int)
+m(): int = ] {}    //~ expected `,`, found `=`

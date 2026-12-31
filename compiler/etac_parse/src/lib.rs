@@ -369,7 +369,7 @@ impl<'s> Parser<'s> {
             self.skip_until(stop.union(self.recovery));
 
             // the list ended without its `close`, and the enclosing rule can say that better
-            if self.has_tokens() && !self.at_any(stop) {
+            if self.at_any(self.recovery) && !self.at_any(stop) {
                 break;
             }
             err.emit(self);
