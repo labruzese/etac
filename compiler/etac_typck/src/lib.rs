@@ -1,5 +1,4 @@
 #![allow(unused)]
-mod state;
 pub mod types;
 
 use std::collections::HashMap;
@@ -8,7 +7,6 @@ use etac_ast::NodeId;
 use etac_errors::DiagCtx;
 use etac_intern::{Resolver, Symbol};
 use etac_source::Span;
-pub use state::Typck;
 
 use crate::types::{Binding, Tuple};
 

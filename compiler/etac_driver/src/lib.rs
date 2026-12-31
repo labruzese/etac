@@ -3,11 +3,10 @@
 use etac_ast::{AstNode, visit::Visitor};
 use etac_errors::{DiagBuilder, DiagCtx, build_err, build_err_global};
 use etac_lexer::Lexer;
-use etac_parse::{Parse, Parsed, ParsedInterface, ParsedProgram, Parser};
+use etac_parse::{ParsedFile, ParsedInterface, ParsedProgram, Parser, Parsing};
 use etac_resolve::ResolveContext;
 use etac_session::Session;
 use etac_source::FileId;
-use etac_typck::Typck;
 use std::{
     io::Write,
     ops::ControlFlow,
@@ -45,7 +44,7 @@ impl FileKind {
 pub fn run(config: Config, out: &mut dyn Write) -> bool {
     let Config { lib_root, files } = config;
     let resolve = ResolveContext::new(lib_root);
-    let session = Session::<Parse>::default();
+    let session = Session::<Parsing>::default();
     let dcx = DiagCtx::new();
 
     for path in &files {
@@ -54,19 +53,19 @@ pub fn run(config: Config, out: &mut dyn Write) -> bool {
         }
     }
 
-    let session = session.advance(Typck::new);
+    let session = session.advance(Parsing::finish);
 
     dcx.emit(session.source_map(), out)
 }
 
 pub struct Importer<'a> {
-    session: &'a Session<Parse>,
+    session: &'a Session<Parsing>,
     resolve: &'a ResolveContext,
     dcx: &'a DiagCtx,
     imports: Vec<FileId>,
 }
 impl<'a> Importer<'a> {
-    fn new(session: &'a Session<Parse>, resolve: &'a ResolveContext, dcx: &'a DiagCtx) -> Self {
+    fn new(session: &'a Session<Parsing>, resolve: &'a ResolveContext, dcx: &'a DiagCtx) -> Self {
         Self { session, resolve, dcx, imports: Vec::new() }
     }
     fn finish(self) -> Box<[FileId]> {
@@ -112,7 +111,7 @@ impl<'a> Visitor<'a> for Importer<'a> {
 
 /// `Err` means the file couldn't be loaded. Errors inside of it are reported to `dcx`.
 fn parse_file(
-    session: &Session<Parse>,
+    session: &Session<Parsing>,
     resolve: &ResolveContext,
     dcx: &DiagCtx,
     path: &Path,
@@ -138,12 +137,12 @@ fn parse_file(
             loader.visit_program(&program);
             let imports = loader.finish();
             let parsed = ParsedProgram { file_id: id, tree: program, imports };
-            session.finish_parse(Parsed::Program(parsed));
+            session.finish_parse(ParsedFile::Program(parsed));
         }
         FileKind::Interface => {
             let interface = etac_grammar::interface(&mut p);
             let parsed = ParsedInterface { file_id: id, tree: interface };
-            session.finish_parse(Parsed::Interface(parsed));
+            session.finish_parse(ParsedFile::Interface(parsed));
         }
     }
     Ok(id)
