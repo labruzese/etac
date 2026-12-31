@@ -306,7 +306,8 @@ fn check(name: &str, source: &str, phase: Phase, kind: FileKind) -> String {
     let mut out = String::new();
     check_readings(name, source, &lines, &annotations, &output, &mut out);
     check_errors(name, source, &lines, &annotations, &output, &mut out);
-    if out.is_empty() {
+    // this takes quadratic time, so only do it for small files
+    if out.is_empty() && source.len() < 2000 {
         check_prefixes(name, source, phase, kind, &mut out);
     }
     out
