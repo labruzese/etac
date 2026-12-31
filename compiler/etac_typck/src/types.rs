@@ -16,12 +16,14 @@ pub struct Core {
 pub enum Kind {
     Bool,
     Int,
+    Any,
     Array(Core),
 }
 
 impl Core {
     pub const BOOL: Self = Self { base: Base::Bool, depth: 0 };
     pub const INT: Self = Self { base: Base::Int, depth: 0 };
+    pub const ANY: Self = Self { base: Base::Any, depth: 0 };
 
     /// `t ↦ t[]`
     pub const fn array(self) -> Self {
@@ -33,6 +35,7 @@ impl Core {
         match (self.depth, self.base) {
             (0, Base::Bool) => Kind::Bool,
             (0, Base::Int) => Kind::Int,
+            (0, Base::Any) => Kind::Any,
             (k, base) => Kind::Array(Self { base, depth: k - 1 }),
         }
     }
