@@ -2,6 +2,7 @@
 pub enum Base {
     Bool,
     Int,
+    Any,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -33,6 +34,14 @@ impl Core {
             (0, Base::Bool) => Kind::Bool,
             (0, Base::Int) => Kind::Int,
             (k, base) => Kind::Array(Self { base, depth: k - 1 }),
+        }
+    }
+
+    pub fn unify(self, other: Self) -> Option<Self> {
+        match (self.base, other.base) {
+            (Base::Any, _) if self.depth <= other.depth => Some(other),
+            (_, Base::Any) if other.depth <= self.depth => Some(self),
+            _ => (self == other).then_some(self),
         }
     }
 }
